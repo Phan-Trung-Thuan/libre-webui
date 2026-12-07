@@ -17,6 +17,7 @@
 
 import {
   toOllamaMessages,
+  DEFAULT_CHAT_SYSTEM_PROMPT,
   withSystemPrompt,
   type ChatContextMessage,
 } from '../utils/chatContext.js';
@@ -41,6 +42,11 @@ import {
   normalizeChatProviderSelection,
 } from '../utils/chatProviderSelection.js';
 
+import {
+  AUTO_CHAT_MODEL,
+  type AutoChatRequirements,
+} from './autoRoutingService.js';
+
 const logger = createLogger('services:chat-request-service');
 
 export interface ChatGenerationTargetService {
@@ -50,7 +56,10 @@ export interface ChatGenerationTargetService {
     options?: GenerationOptions,
     providerSelection?: ChatProviderSelection,
     signal?: AbortSignal,
-    targetOptions?: { allowDecisionModels?: boolean }
+    targetOptions?: {
+      allowDecisionModels?: boolean;
+      autoRequirements?: AutoChatRequirements;
+    }
   ): Promise<GenerationTarget>;
 }
 
@@ -123,6 +132,7 @@ export interface PrepareChatGenerationRequestOptions extends Omit<
   providerId?: ChatProviderSelection['providerId'];
   personaSystemPrompt?: string;
   includePersonaPrompt?: boolean;
+  requiresTools?: boolean;
   signal?: AbortSignal;
 }
 
@@ -177,6 +187,13 @@ export function prepareGenerationMessages({
   pluginVariables = {},
   now = Date.now,
 }: PrepareGenerationMessagesOptions): PreparedGenerationMessages {
+  const refreshDefaultPrompt = <T extends ChatContextMessage>(message: T): T =>
+    message.role === 'system' &&
+    message.content === 'You are a helpful assistant.'
+      ? { ...message, content: DEFAULT_CHAT_SYSTEM_PROMPT }
+      : message;
+  persistedMessages = persistedMessages.map(refreshDefaultPrompt);
+  messageHistory = messageHistory.map(refreshDefaultPrompt);
   const contextMessages: ChatContextMessage[] = isPrivate
     ? regenerate
       ? [...messageHistory]
@@ -299,6 +316,7 @@ export class ChatRequestService {
     providerId,
     personaSystemPrompt,
     includePersonaPrompt = true,
+    requiresTools = false,
     signal,
     ...messageOptions
   }: PrepareChatGenerationRequestOptions): Promise<PreparedChatGenerationRequest> {
@@ -312,10 +330,15 @@ export class ChatRequestService {
     let generationModel = session.model;
     let generationProviderSelection = providerSelection;
 
-    if (
-      this.preferencesService &&
-      generationContextContainsImages(messageOptions)
-    ) {
+    const vision = generationContextContainsImages(messageOptions);
+    const sessionAuto = generationModel === AUTO_CHAT_MODEL;
+    const savedAffinity = sessionAuto
+      ? [...messageOptions.persistedMessages]
+          .reverse()
+          .find(message => message.role === 'assistant')?.providerMetadata
+          ?.autoAffinity
+      : undefined;
+    if (this.preferencesService && vision && !sessionAuto) {
       const preferences = await this.preferencesService.getPreferences(userId);
       const visionModel = preferences.visionModel?.trim();
 
@@ -354,7 +377,47 @@ export class ChatRequestService {
       options,
       generationProviderSelection,
       signal,
-      { allowDecisionModels: generationModel === session.model }
+      {
+        allowDecisionModels: generationModel === session.model,
+        ...(generationModel === AUTO_CHAT_MODEL && {
+          autoRequirements: {
+            query: messageOptions.content,
+            vision,
+            tools: requiresTools,
+            ...(savedAffinity != null &&
+              typeof savedAffinity === 'object' &&
+              'model' in savedAffinity &&
+              typeof savedAffinity.model === 'string' &&
+              'providerId' in savedAffinity &&
+              typeof savedAffinity.providerId === 'string' &&
+              'accountId' in savedAffinity &&
+              typeof savedAffinity.accountId === 'string' && {
+                affinity: {
+                  model: savedAffinity.model,
+                  providerId: savedAffinity.providerId,
+                  accountId: savedAffinity.accountId,
+                },
+              }),
+            localOnly: Boolean(
+              messageOptions.isPrivate || messageOptions.hasRelevantContext
+            ),
+            contextCharacters:
+              (messageOptions.enhancedContent ?? messageOptions.content)
+                .length +
+              [
+                ...messageOptions.persistedMessages,
+                ...(messageOptions.messageHistory ?? []),
+              ].reduce(
+                (total, message) => total + (message.content?.length ?? 0),
+                0
+              ),
+            technical:
+              /```|\b(code|debug|proof|algorithm|sql)\b|lập trình|thuật toán/iu.test(
+                messageOptions.content
+              ),
+          },
+        }),
+      }
     );
     if (target.decision) {
       target = {
@@ -377,7 +440,10 @@ export class ChatRequestService {
     const preparedMessages = prepareGenerationMessages({
       ...messageOptions,
       personaSystemPrompt: resolvedPersonaSystemPrompt,
-      pluginVariables: target.pluginVariables,
+      pluginVariables:
+        target.activePlugin?.id === 'codex-oauth'
+          ? { ...target.pluginVariables, stream: true }
+          : target.pluginVariables,
     });
 
     return {

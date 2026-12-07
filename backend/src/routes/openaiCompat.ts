@@ -31,6 +31,12 @@ import { budgetGuard } from '../middleware/index.js';
 import chatGenerationService from '../services/chatGenerationService.js';
 import ollamaService from '../services/ollamaService.js';
 import pluginService from '../services/pluginService.js';
+import {
+  ProviderAccountAuthError,
+  ProviderAccountError,
+  ProviderAccountQuotaError,
+} from '../services/providerAccountService.js';
+import { redactSensitiveError } from '../utils/secretRedaction.js';
 import type {
   ChatMessage,
   GenerationOptions,
@@ -277,11 +283,7 @@ router.post(
         return;
       }
 
-      // Streaming: OpenAI-style SSE chunk frames ending with [DONE].
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.flushHeaders?.();
+      let sseStarted = false;
       const writeChunk = (delta: Record<string, unknown>, finish?: string) => {
         if (res.writableEnded) return;
         res.write(
@@ -294,22 +296,43 @@ router.post(
           })}\n\n`
         );
       };
-      writeChunk({ role: 'assistant' });
+      const startSse = (): void => {
+        if (sseStarted) return;
+        // Streaming: OpenAI-style SSE chunk frames ending with [DONE].
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders?.();
+        sseStarted = true;
+        writeChunk({ role: 'assistant' });
+      };
       try {
         if (target.activePlugin) {
-          for await (const chunk of pluginService.executePluginStreamRequest(
+          const streamIterator = pluginService.executePluginStreamRequest(
             target.actualModelName,
             pluginMessages,
             target.mergedOptions as GenerationOptions,
             userId,
             target.activePlugin.id,
             controller.signal
-          )) {
-            if (chunk.type === 'content' && chunk.content) {
-              writeChunk({ content: chunk.content });
+          );
+          try {
+            // Pull the first iteration before flushing SSE headers so account
+            // resolution, quota checks, and preflight validation can fail with
+            // an HTTP 429/401/403 JSON response instead of an HTTP 200 stream.
+            let step = await streamIterator.next();
+            startSse();
+            while (!step.done) {
+              if (step.value.type === 'content' && step.value.content) {
+                writeChunk({ content: step.value.content });
+              }
+              step = await streamIterator.next();
             }
+          } finally {
+            await streamIterator.return?.().catch(() => undefined);
           }
         } else {
+          startSse();
           await ollamaService.generateChatStreamResponse(
             {
               model: target.actualModelName,
@@ -338,14 +361,26 @@ router.post(
           res.end();
           return;
         }
+        if (!sseStarted && !res.headersSent) {
+          throw error;
+        }
         logger.error('Streaming completion failed:', error);
         if (!res.writableEnded) {
+          const errorMessage =
+            redactSensitiveError(
+              error instanceof Error ? error.message : 'generation failed'
+            ) || 'generation failed';
+          const errorType =
+            error instanceof ProviderAccountQuotaError
+              ? 'rate_limit_error'
+              : error instanceof ProviderAccountAuthError
+                ? 'authentication_error'
+                : 'server_error';
           res.write(
             `data: ${JSON.stringify({
               error: {
-                message:
-                  error instanceof Error ? error.message : 'generation failed',
-                type: 'server_error',
+                message: errorMessage,
+                type: errorType,
                 code: null,
               },
             })}\n\n`
@@ -357,12 +392,19 @@ router.post(
       if (controller.signal.aborted) return;
       logger.error('Chat completion failed:', error);
       if (!res.headersSent) {
-        sendError(
-          res,
-          500,
-          error instanceof Error ? error.message : 'generation failed',
-          'server_error'
-        );
+        const message =
+          redactSensitiveError(
+            error instanceof Error ? error.message : 'generation failed'
+          ) || 'generation failed';
+        if (error instanceof ProviderAccountQuotaError) {
+          sendError(res, error.statusCode, message, 'rate_limit_error');
+        } else if (error instanceof ProviderAccountAuthError) {
+          sendError(res, error.statusCode, message, 'authentication_error');
+        } else if (error instanceof ProviderAccountError) {
+          sendError(res, error.statusCode, message, 'invalid_request_error');
+        } else {
+          sendError(res, 500, message, 'server_error');
+        }
       }
     }
   }

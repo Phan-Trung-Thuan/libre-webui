@@ -76,6 +76,9 @@ type MockModel = {
 
 type MockModelCatalog = {
   hidden: string[];
+  knowledgeResearchStatus?: string | null;
+  knowledgeAutoHide?: boolean;
+  automaticHidden?: Record<string, { replacement?: string; sources: string[] }>;
   order: string[];
   starred: string[];
   metadata: Record<
@@ -322,6 +325,10 @@ type MockChatStream = {
   finalChunk?: string;
   chunkDelayMs?: number;
   completionDelayMs?: number;
+  documentFilename?: string;
+  thinking?: string;
+  queuedTitle?: string;
+  completedDocument?: { id: string; filename: string; fileType: string };
   holdOpen?: boolean;
   duplicateCompletion?: boolean;
   /** End the stream with this generation error instead of a completion. */
@@ -910,13 +917,11 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
   let preferenceUpdateFailures = options.preferenceUpdateFailures ?? 0;
   const chatStream = options.chatStream
     ? {
-        chunks: options.chatStream.chunks,
-        finalChunk: options.chatStream.finalChunk,
+        ...options.chatStream,
         chunkDelayMs: options.chatStream.chunkDelayMs ?? 40,
         completionDelayMs: options.chatStream.completionDelayMs ?? 40,
         holdOpen: options.chatStream.holdOpen ?? false,
         duplicateCompletion: options.chatStream.duplicateCompletion ?? false,
-        failWith: options.chatStream.failWith,
       }
     : null;
   const pullStreamUrls: string[] = [];
@@ -1284,6 +1289,9 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
         return jsonResponse({
           jobId,
           assistantMessageId: body.assistantMessageId,
+          ...(streamConfig?.queuedTitle
+            ? { title: streamConfig.queuedTitle, updatedAt: Date.now() }
+            : {}),
         });
       }
 
@@ -1341,6 +1349,12 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
                 messageId: assistantMessageId,
                 content,
                 total,
+                ...(streamConfig?.documentFilename
+                  ? { documentFilename: streamConfig.documentFilename }
+                  : {}),
+                ...(index === 0 && streamConfig?.thinking
+                  ? { thinking: streamConfig.thinking }
+                  : {}),
                 done: false,
               };
               const timer = window.setTimeout(
@@ -1373,7 +1387,18 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
                   : {
                       type: 'done',
                       messageId: assistantMessageId,
-                      content: finalContent,
+                      content: streamConfig?.completedDocument
+                        ? 'Here is the document you requested.'
+                        : finalContent,
+                      ...(streamConfig?.completedDocument
+                        ? {
+                            providerMetadata: {
+                              generatedDocument: true,
+                              chatProviderId: 'codex-oauth',
+                              attachments: [streamConfig.completedDocument],
+                            },
+                          }
+                        : {}),
                       role: 'assistant',
                       timestamp: Date.now(),
                     };
@@ -2585,11 +2610,17 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
       if (path.startsWith('/preferences') && method !== 'GET') {
         // Which preferences endpoint was written to, so a test can tell a
         // global save from one pinned to a single model.
-        preferenceScopedWrites.push({
-          path,
-          body: route.request().postDataJSON() as Record<string, unknown>,
-        });
-        await fulfillJson(route, preferencesForRoute(route));
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        preferenceScopedWrites.push({ path, body });
+        const activePreferences = preferencesForRoute(route);
+        if (path === '/preferences/default-model' && method === 'PUT') {
+          Object.assign(activePreferences, {
+            defaultModel: body.model,
+            defaultProviderType: body.providerType,
+            defaultProviderId: body.providerId,
+          });
+        }
+        await fulfillJson(route, activePreferences);
         return;
       }
 
@@ -2797,10 +2828,20 @@ export async function mockLibreWebUiApi(page: Page, options: MockOptions = {}) {
         return;
       }
 
+      if (path === '/plugins/status/all' && method === 'GET') {
+        await fulfillJson(
+          route,
+          plugins.map(plugin => ({
+            id: plugin.id,
+            active: Boolean(plugin.active),
+            available: Boolean(plugin.active),
+          }))
+        );
+        return;
+      }
+
       if (
-        (path === '/plugins/active' ||
-          path === '/plugins/status' ||
-          path === '/plugins/credentials/all') &&
+        (path === '/plugins/active' || path === '/plugins/credentials/all') &&
         method === 'GET'
       ) {
         await fulfillJson(route, path === '/plugins/active' ? null : []);

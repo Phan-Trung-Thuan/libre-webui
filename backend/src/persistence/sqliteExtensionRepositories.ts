@@ -6,6 +6,7 @@
 
 import type Database from 'better-sqlite3';
 import type {
+  DocumentReviewRepository,
   ExtensionRepositories,
   PluginActivationRepository,
   PluginApprovalRepository,
@@ -14,13 +15,23 @@ import type {
   PluginDiscoveryRepository,
   PluginUsageRepository,
   PluginVariableRepository,
+  ProviderAccountRepository,
+  ProviderModelDeploymentRepository,
+  ProviderQuotaPoolRepository,
   StoredDiscoveredCapabilityModels,
   StoredDiscoveredModels,
+  StoredDocumentCommentMessage,
+  StoredDocumentCommentThread,
+  StoredDocumentLock,
+  StoredDocumentRevision,
   StoredPluginApproval,
   StoredPluginCredential,
   StoredPluginDefinition,
   StoredPluginUsageEvent,
   StoredPluginVariable,
+  StoredProviderAccount,
+  StoredProviderModelDeployment,
+  StoredProviderQuotaPool,
   StoredVoiceProfile,
   VoiceProfileRepository,
 } from './extensionTypes.js';
@@ -105,6 +116,9 @@ class SQLitePluginDefinitionRepository implements PluginDefinitionRepository {
         'plugin_credentials',
         'plugin_discovered_models',
         'plugin_discovered_capability_models',
+        'provider_model_deployments',
+        'provider_quota_pools',
+        'provider_accounts',
       ]) {
         this.database
           .prepare(`DELETE FROM ${table} WHERE plugin_id = ?`)
@@ -561,10 +575,10 @@ class SQLitePluginUsageRepository implements PluginUsageRepository {
       this.database
         .prepare(
           `INSERT INTO plugin_usage_events
-             (id, user_id, plugin_id, plugin_name, capability, model, status,
-              prompt_tokens, completion_tokens, total_tokens, input_units,
-              output_units, unit_kind, duration_ms, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             (id, user_id, plugin_id, plugin_name, capability, model, account_id,
+              status, prompt_tokens, completion_tokens, total_tokens,
+              input_units, output_units, unit_kind, duration_ms, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           event.id,
@@ -573,6 +587,7 @@ class SQLitePluginUsageRepository implements PluginUsageRepository {
           event.plugin_name,
           event.capability,
           event.model,
+          event.account_id ?? null,
           event.status,
           event.prompt_tokens,
           event.completion_tokens,
@@ -912,6 +927,920 @@ class SQLiteVoiceProfileRepository implements VoiceProfileRepository {
   }
 }
 
+class SQLiteProviderAccountRepository implements ProviderAccountRepository {
+  constructor(private readonly database: Database.Database) {}
+
+  async listByUser(
+    userId: string,
+    pluginId?: string
+  ): Promise<StoredProviderAccount[]> {
+    if (pluginId) {
+      return this.database
+        .prepare(
+          `SELECT * FROM provider_accounts
+            WHERE user_id = ? AND plugin_id = ?
+            ORDER BY is_default DESC, created_at ASC, id ASC`
+        )
+        .all(userId, pluginId) as StoredProviderAccount[];
+    }
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_accounts
+          WHERE user_id = ?
+          ORDER BY plugin_id ASC, is_default DESC, created_at ASC, id ASC`
+      )
+      .all(userId) as StoredProviderAccount[];
+  }
+
+  async listByPlugin(pluginId: string): Promise<StoredProviderAccount[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_accounts
+          WHERE plugin_id = ?
+          ORDER BY created_at ASC, id ASC`
+      )
+      .all(pluginId) as StoredProviderAccount[];
+  }
+
+  async findById(
+    id: string,
+    userId: string
+  ): Promise<StoredProviderAccount | null> {
+    return (
+      (this.database
+        .prepare('SELECT * FROM provider_accounts WHERE id = ? AND user_id = ?')
+        .get(id, userId) as StoredProviderAccount | undefined) ?? null
+    );
+  }
+
+  async findDefault(
+    userId: string,
+    pluginId: string
+  ): Promise<StoredProviderAccount | null> {
+    return (
+      (this.database
+        .prepare(
+          `SELECT * FROM provider_accounts
+            WHERE user_id = ? AND plugin_id = ? AND is_default = 1
+            LIMIT 1`
+        )
+        .get(userId, pluginId) as StoredProviderAccount | undefined) ?? null
+    );
+  }
+
+  async listExpiring(
+    beforeTimestamp: number
+  ): Promise<StoredProviderAccount[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_accounts
+          WHERE token_expires_at IS NOT NULL
+            AND token_expires_at <= ?
+            AND status NOT IN ('revoked', 'disabled')
+          ORDER BY token_expires_at ASC, id ASC`
+      )
+      .all(beforeTimestamp) as StoredProviderAccount[];
+  }
+
+  async insert(record: StoredProviderAccount): Promise<void> {
+    const insert = this.database.transaction(() => {
+      if (record.is_default === 1) {
+        this.database
+          .prepare(
+            `UPDATE provider_accounts
+                SET is_default = 0
+              WHERE user_id = ? AND plugin_id = ? AND is_default = 1`
+          )
+          .run(record.user_id, record.plugin_id);
+      }
+      this.database
+        .prepare(
+          `INSERT INTO provider_accounts
+             (id, user_id, plugin_id, display_name, auth_type, billing_kind,
+              plan_name, status, is_default, encrypted_secret,
+              routing_auth_fingerprint, token_expires_at, last_checked_at,
+              last_check_status, last_check_message, last_error_at, revoked_at,
+              metadata_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          record.id,
+          record.user_id,
+          record.plugin_id,
+          record.display_name,
+          record.auth_type,
+          record.billing_kind,
+          record.plan_name,
+          record.status,
+          record.is_default,
+          record.encrypted_secret,
+          record.routing_auth_fingerprint,
+          record.token_expires_at,
+          record.last_checked_at,
+          record.last_check_status,
+          record.last_check_message,
+          record.last_error_at,
+          record.revoked_at,
+          record.metadata_json,
+          record.created_at,
+          record.updated_at
+        );
+    });
+    insert();
+  }
+
+  async update(
+    id: string,
+    userId: string,
+    patch: Partial<Omit<StoredProviderAccount, 'id' | 'user_id' | 'created_at'>>
+  ): Promise<StoredProviderAccount | null> {
+    const allowedColumns: ReadonlyArray<
+      keyof Omit<StoredProviderAccount, 'id' | 'user_id' | 'created_at'>
+    > = [
+      'plugin_id',
+      'display_name',
+      'auth_type',
+      'billing_kind',
+      'plan_name',
+      'status',
+      'is_default',
+      'encrypted_secret',
+      'routing_auth_fingerprint',
+      'token_expires_at',
+      'last_checked_at',
+      'last_check_status',
+      'last_check_message',
+      'last_error_at',
+      'revoked_at',
+      'metadata_json',
+      'updated_at',
+    ];
+    const apply = this.database.transaction(() => {
+      const existing = this.database
+        .prepare('SELECT * FROM provider_accounts WHERE id = ? AND user_id = ?')
+        .get(id, userId) as StoredProviderAccount | undefined;
+      if (!existing) return null;
+
+      if (patch.is_default === 1 && existing.status !== 'revoked') {
+        this.database
+          .prepare(
+            `UPDATE provider_accounts
+                SET is_default = 0
+              WHERE user_id = ? AND plugin_id = ? AND id != ? AND is_default = 1`
+          )
+          .run(userId, patch.plugin_id ?? existing.plugin_id, id);
+      }
+
+      const assignments: string[] = [];
+      const values: unknown[] = [];
+      for (const column of allowedColumns) {
+        if (column in patch && patch[column] !== undefined) {
+          assignments.push(`${column} = ?`);
+          values.push(patch[column]);
+        }
+      }
+      if (assignments.length === 0) return existing;
+
+      values.push(id, userId);
+      this.database
+        .prepare(
+          `UPDATE provider_accounts
+              SET ${assignments.join(', ')}
+            WHERE id = ? AND user_id = ?`
+        )
+        .run(...values);
+
+      return (
+        (this.database
+          .prepare(
+            'SELECT * FROM provider_accounts WHERE id = ? AND user_id = ?'
+          )
+          .get(id, userId) as StoredProviderAccount | undefined) ?? null
+      );
+    });
+    return apply();
+  }
+
+  async setDefaultAtomic(
+    id: string,
+    userId: string,
+    pluginId: string,
+    updatedAt: number
+  ): Promise<boolean> {
+    const apply = this.database.transaction(() => {
+      const target = this.database
+        .prepare(
+          `SELECT id, status FROM provider_accounts
+            WHERE id = ? AND user_id = ? AND plugin_id = ?`
+        )
+        .get(id, userId, pluginId) as
+        { id: string; status: string } | undefined;
+      if (!target || target.status === 'revoked') {
+        return false;
+      }
+      this.database
+        .prepare(
+          `UPDATE provider_accounts
+              SET is_default = 0
+            WHERE user_id = ? AND plugin_id = ? AND is_default = 1`
+        )
+        .run(userId, pluginId);
+      return (
+        this.database
+          .prepare(
+            `UPDATE provider_accounts
+                SET is_default = 1, updated_at = ?
+              WHERE id = ? AND user_id = ? AND plugin_id = ?`
+          )
+          .run(updatedAt, id, userId, pluginId).changes === 1
+      );
+    });
+    return apply();
+  }
+
+  async revoke(
+    id: string,
+    userId: string,
+    revokedAt: number
+  ): Promise<boolean> {
+    return (
+      this.database
+        .prepare(
+          `UPDATE provider_accounts
+              SET status = 'revoked',
+                  is_default = 0,
+                  encrypted_secret = NULL,
+                  routing_auth_fingerprint = NULL,
+                  revoked_at = ?,
+                  last_checked_at = ?,
+                  last_check_status = 'revoked',
+                  last_check_message = 'Account session revoked',
+                  updated_at = ?
+            WHERE id = ? AND user_id = ?`
+        )
+        .run(revokedAt, revokedAt, revokedAt, id, userId).changes > 0
+    );
+  }
+
+  async delete(id: string, userId: string): Promise<boolean> {
+    return (
+      this.database
+        .prepare('DELETE FROM provider_accounts WHERE id = ? AND user_id = ?')
+        .run(id, userId).changes > 0
+    );
+  }
+
+  async deleteByUser(userId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_accounts WHERE user_id = ?')
+      .run(userId).changes;
+  }
+
+  async deleteByPlugin(pluginId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_accounts WHERE plugin_id = ?')
+      .run(pluginId).changes;
+  }
+}
+
+class SQLiteProviderQuotaPoolRepository implements ProviderQuotaPoolRepository {
+  constructor(private readonly database: Database.Database) {}
+
+  async listByUser(
+    userId: string,
+    pluginId?: string
+  ): Promise<StoredProviderQuotaPool[]> {
+    if (pluginId) {
+      return this.database
+        .prepare(
+          `SELECT * FROM provider_quota_pools
+            WHERE user_id = ? AND plugin_id = ?
+            ORDER BY account_id ASC, created_at ASC, pool_key ASC`
+        )
+        .all(userId, pluginId) as StoredProviderQuotaPool[];
+    }
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_quota_pools
+          WHERE user_id = ?
+          ORDER BY plugin_id ASC, account_id ASC, created_at ASC, pool_key ASC`
+      )
+      .all(userId) as StoredProviderQuotaPool[];
+  }
+
+  async listByAccount(
+    accountId: string,
+    userId: string
+  ): Promise<StoredProviderQuotaPool[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_quota_pools
+          WHERE account_id = ? AND user_id = ?
+          ORDER BY created_at ASC, pool_key ASC`
+      )
+      .all(accountId, userId) as StoredProviderQuotaPool[];
+  }
+
+  async findById(
+    id: string,
+    userId: string
+  ): Promise<StoredProviderQuotaPool | null> {
+    return (
+      (this.database
+        .prepare(
+          'SELECT * FROM provider_quota_pools WHERE id = ? AND user_id = ?'
+        )
+        .get(id, userId) as StoredProviderQuotaPool | undefined) ?? null
+    );
+  }
+
+  async findByKey(
+    accountId: string,
+    poolKey: string,
+    userId: string
+  ): Promise<StoredProviderQuotaPool | null> {
+    return (
+      (this.database
+        .prepare(
+          `SELECT * FROM provider_quota_pools
+            WHERE account_id = ? AND pool_key = ? AND user_id = ?`
+        )
+        .get(accountId, poolKey, userId) as
+        StoredProviderQuotaPool | undefined) ?? null
+    );
+  }
+
+  async upsert(record: StoredProviderQuotaPool): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO provider_quota_pools
+           (id, account_id, user_id, plugin_id, pool_key, display_name,
+            scope_kind, unit, source_kind, concurrency_limit,
+            concurrency_active, status, windows_json, restriction_note,
+            created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(account_id, pool_key) DO UPDATE SET
+           display_name = excluded.display_name,
+           scope_kind = excluded.scope_kind,
+           unit = excluded.unit,
+           source_kind = excluded.source_kind,
+           concurrency_limit = excluded.concurrency_limit,
+           concurrency_active = excluded.concurrency_active,
+           status = excluded.status,
+           windows_json = excluded.windows_json,
+           restriction_note = excluded.restriction_note,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        record.id,
+        record.account_id,
+        record.user_id,
+        record.plugin_id,
+        record.pool_key,
+        record.display_name,
+        record.scope_kind,
+        record.unit,
+        record.source_kind,
+        record.concurrency_limit,
+        record.concurrency_active,
+        record.status,
+        record.windows_json,
+        record.restriction_note,
+        record.created_at,
+        record.updated_at
+      );
+  }
+
+  async adjustConcurrency(
+    id: string,
+    userId: string,
+    delta: number,
+    updatedAt: number
+  ): Promise<{ acquired: boolean; pool: StoredProviderQuotaPool | null }> {
+    const adjust = this.database.transaction(() => {
+      const existing = this.database
+        .prepare(
+          'SELECT * FROM provider_quota_pools WHERE id = ? AND user_id = ?'
+        )
+        .get(id, userId) as StoredProviderQuotaPool | undefined;
+      if (!existing) return { acquired: false, pool: null };
+
+      if (
+        delta > 0 &&
+        existing.concurrency_limit !== null &&
+        existing.concurrency_active + delta > existing.concurrency_limit
+      ) {
+        return { acquired: false, pool: existing };
+      }
+
+      const nextActive = Math.max(0, existing.concurrency_active + delta);
+      this.database
+        .prepare(
+          `UPDATE provider_quota_pools
+              SET concurrency_active = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?`
+        )
+        .run(nextActive, updatedAt, id, userId);
+
+      return {
+        acquired: true,
+        pool: {
+          ...existing,
+          concurrency_active: nextActive,
+          updated_at: updatedAt,
+        },
+      };
+    });
+    return adjust();
+  }
+
+  async delete(id: string, userId: string): Promise<boolean> {
+    return (
+      this.database
+        .prepare(
+          'DELETE FROM provider_quota_pools WHERE id = ? AND user_id = ?'
+        )
+        .run(id, userId).changes > 0
+    );
+  }
+
+  async deleteByAccount(accountId: string, userId: string): Promise<number> {
+    return this.database
+      .prepare(
+        'DELETE FROM provider_quota_pools WHERE account_id = ? AND user_id = ?'
+      )
+      .run(accountId, userId).changes;
+  }
+
+  async deleteByUser(userId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_quota_pools WHERE user_id = ?')
+      .run(userId).changes;
+  }
+
+  async deleteByPlugin(pluginId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_quota_pools WHERE plugin_id = ?')
+      .run(pluginId).changes;
+  }
+}
+
+class SQLiteProviderModelDeploymentRepository implements ProviderModelDeploymentRepository {
+  constructor(private readonly database: Database.Database) {}
+
+  async listByUser(
+    userId: string,
+    pluginId?: string
+  ): Promise<StoredProviderModelDeployment[]> {
+    if (pluginId) {
+      return this.database
+        .prepare(
+          `SELECT * FROM provider_model_deployments
+            WHERE user_id = ? AND plugin_id = ?
+            ORDER BY account_id ASC, model_id ASC`
+        )
+        .all(userId, pluginId) as StoredProviderModelDeployment[];
+    }
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_model_deployments
+          WHERE user_id = ?
+          ORDER BY plugin_id ASC, account_id ASC, model_id ASC`
+      )
+      .all(userId) as StoredProviderModelDeployment[];
+  }
+
+  async listByAccount(
+    accountId: string,
+    userId: string
+  ): Promise<StoredProviderModelDeployment[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM provider_model_deployments
+          WHERE account_id = ? AND user_id = ?
+          ORDER BY model_id ASC`
+      )
+      .all(accountId, userId) as StoredProviderModelDeployment[];
+  }
+
+  async findById(
+    id: string,
+    userId: string
+  ): Promise<StoredProviderModelDeployment | null> {
+    return (
+      (this.database
+        .prepare(
+          'SELECT * FROM provider_model_deployments WHERE id = ? AND user_id = ?'
+        )
+        .get(id, userId) as StoredProviderModelDeployment | undefined) ?? null
+    );
+  }
+
+  async findByCanonicalId(
+    canonicalId: string,
+    userId: string
+  ): Promise<StoredProviderModelDeployment | null> {
+    return (
+      (this.database
+        .prepare(
+          `SELECT * FROM provider_model_deployments
+            WHERE canonical_id = ? AND user_id = ?`
+        )
+        .get(canonicalId, userId) as
+        StoredProviderModelDeployment | undefined) ?? null
+    );
+  }
+
+  async upsert(record: StoredProviderModelDeployment): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO provider_model_deployments
+           (id, user_id, plugin_id, account_id, model_id, canonical_id,
+            display_name, capabilities_json, reasoning_profiles_json,
+            quota_pool_id, context_length, enabled, source, created_at,
+            updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(account_id, model_id) DO UPDATE SET
+           canonical_id = excluded.canonical_id,
+           display_name = excluded.display_name,
+           capabilities_json = excluded.capabilities_json,
+           reasoning_profiles_json = excluded.reasoning_profiles_json,
+           quota_pool_id = excluded.quota_pool_id,
+           context_length = excluded.context_length,
+           enabled = excluded.enabled,
+           source = excluded.source,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        record.id,
+        record.user_id,
+        record.plugin_id,
+        record.account_id,
+        record.model_id,
+        record.canonical_id,
+        record.display_name,
+        record.capabilities_json,
+        record.reasoning_profiles_json,
+        record.quota_pool_id,
+        record.context_length,
+        record.enabled,
+        record.source,
+        record.created_at,
+        record.updated_at
+      );
+  }
+
+  async replaceForAccount(
+    accountId: string,
+    userId: string,
+    records: readonly StoredProviderModelDeployment[]
+  ): Promise<void> {
+    const replace = this.database.transaction(() => {
+      this.database
+        .prepare(
+          `DELETE FROM provider_model_deployments
+            WHERE account_id = ? AND user_id = ?`
+        )
+        .run(accountId, userId);
+
+      const insert = this.database.prepare(
+        `INSERT INTO provider_model_deployments
+           (id, user_id, plugin_id, account_id, model_id, canonical_id,
+            display_name, capabilities_json, reasoning_profiles_json,
+            quota_pool_id, context_length, enabled, source, created_at,
+            updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const record of records) {
+        if (record.account_id !== accountId || record.user_id !== userId) {
+          throw new Error('Provider model deployment scope mismatch');
+        }
+        insert.run(
+          record.id,
+          record.user_id,
+          record.plugin_id,
+          record.account_id,
+          record.model_id,
+          record.canonical_id,
+          record.display_name,
+          record.capabilities_json,
+          record.reasoning_profiles_json,
+          record.quota_pool_id,
+          record.context_length,
+          record.enabled,
+          record.source,
+          record.created_at,
+          record.updated_at
+        );
+      }
+    });
+    replace();
+  }
+
+  async delete(id: string, userId: string): Promise<boolean> {
+    return (
+      this.database
+        .prepare(
+          'DELETE FROM provider_model_deployments WHERE id = ? AND user_id = ?'
+        )
+        .run(id, userId).changes > 0
+    );
+  }
+
+  async deleteByAccount(accountId: string, userId: string): Promise<number> {
+    return this.database
+      .prepare(
+        `DELETE FROM provider_model_deployments
+          WHERE account_id = ? AND user_id = ?`
+      )
+      .run(accountId, userId).changes;
+  }
+
+  async deleteByUser(userId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_model_deployments WHERE user_id = ?')
+      .run(userId).changes;
+  }
+
+  async deleteByPlugin(pluginId: string): Promise<number> {
+    return this.database
+      .prepare('DELETE FROM provider_model_deployments WHERE plugin_id = ?')
+      .run(pluginId).changes;
+  }
+}
+
+class SQLiteDocumentReviewRepository implements DocumentReviewRepository {
+  constructor(private readonly database: Database.Database) {}
+
+  async listRevisions(fileId: string): Promise<StoredDocumentRevision[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM document_revisions
+          WHERE file_id = ?
+          ORDER BY revision_number ASC, created_at ASC`
+      )
+      .all(fileId) as StoredDocumentRevision[];
+  }
+
+  async getRevisionById(
+    revisionId: string
+  ): Promise<StoredDocumentRevision | null> {
+    return (
+      (this.database
+        .prepare('SELECT * FROM document_revisions WHERE id = ?')
+        .get(revisionId) as StoredDocumentRevision | undefined) ?? null
+    );
+  }
+
+  async getLatestRevision(
+    fileId: string
+  ): Promise<StoredDocumentRevision | null> {
+    return (
+      (this.database
+        .prepare(
+          `SELECT * FROM document_revisions
+            WHERE file_id = ?
+            ORDER BY revision_number DESC, created_at DESC
+            LIMIT 1`
+        )
+        .get(fileId) as StoredDocumentRevision | undefined) ?? null
+    );
+  }
+
+  async insertRevision(record: StoredDocumentRevision): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO document_revisions (
+           id, file_id, source_kind, owner_user_id, revision_number,
+           parent_revision_id, blob_id, mime_type, filename, size_bytes,
+           sha256, created_by_user_id, created_by_kind, summary,
+           diff_json, preview_meta_json, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        record.id,
+        record.file_id,
+        record.source_kind,
+        record.owner_user_id,
+        record.revision_number,
+        record.parent_revision_id,
+        record.blob_id,
+        record.mime_type,
+        record.filename,
+        record.size_bytes,
+        record.sha256,
+        record.created_by_user_id,
+        record.created_by_kind,
+        record.summary,
+        record.diff_json,
+        record.preview_meta_json,
+        record.created_at
+      );
+  }
+
+  async getLock(fileId: string): Promise<StoredDocumentLock | null> {
+    return (
+      (this.database
+        .prepare('SELECT * FROM document_locks WHERE file_id = ?')
+        .get(fileId) as StoredDocumentLock | undefined) ?? null
+    );
+  }
+
+  async upsertLock(record: StoredDocumentLock): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO document_locks (
+           file_id, owner_user_id, locked_by_user_id, reason, locked_at, expires_at
+         ) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(file_id) DO UPDATE SET
+           owner_user_id = excluded.owner_user_id,
+           locked_by_user_id = excluded.locked_by_user_id,
+           reason = excluded.reason,
+           locked_at = excluded.locked_at,
+           expires_at = excluded.expires_at`
+      )
+      .run(
+        record.file_id,
+        record.owner_user_id,
+        record.locked_by_user_id,
+        record.reason,
+        record.locked_at,
+        record.expires_at
+      );
+  }
+
+  async releaseLock(fileId: string): Promise<boolean> {
+    return (
+      this.database
+        .prepare('DELETE FROM document_locks WHERE file_id = ?')
+        .run(fileId).changes > 0
+    );
+  }
+
+  async listThreads(
+    fileId: string,
+    options?: { includeResolved?: boolean }
+  ): Promise<StoredDocumentCommentThread[]> {
+    if (options?.includeResolved) {
+      return this.database
+        .prepare(
+          `SELECT * FROM document_comment_threads
+            WHERE file_id = ?
+            ORDER BY created_at DESC`
+        )
+        .all(fileId) as StoredDocumentCommentThread[];
+    }
+    return this.database
+      .prepare(
+        `SELECT * FROM document_comment_threads
+          WHERE file_id = ? AND status != 'resolved'
+          ORDER BY created_at DESC`
+      )
+      .all(fileId) as StoredDocumentCommentThread[];
+  }
+
+  async getThreadById(
+    threadId: string
+  ): Promise<StoredDocumentCommentThread | null> {
+    return (
+      (this.database
+        .prepare('SELECT * FROM document_comment_threads WHERE id = ?')
+        .get(threadId) as StoredDocumentCommentThread | undefined) ?? null
+    );
+  }
+
+  async insertThread(record: StoredDocumentCommentThread): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO document_comment_threads (
+           id, file_id, owner_user_id, revision_id, current_revision_id,
+           anchor_kind, anchor_json, anchor_status, conflict_detail,
+           edit_intent, status, created_by_user_id, resolved_by_user_id,
+           resolved_at, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        record.id,
+        record.file_id,
+        record.owner_user_id,
+        record.revision_id,
+        record.current_revision_id,
+        record.anchor_kind,
+        record.anchor_json,
+        record.anchor_status,
+        record.conflict_detail,
+        record.edit_intent,
+        record.status,
+        record.created_by_user_id,
+        record.resolved_by_user_id,
+        record.resolved_at,
+        record.created_at,
+        record.updated_at
+      );
+  }
+
+  async updateThread(
+    threadId: string,
+    patch: Partial<
+      Omit<StoredDocumentCommentThread, 'id' | 'file_id' | 'created_at'>
+    >
+  ): Promise<StoredDocumentCommentThread | null> {
+    const existing = await this.getThreadById(threadId);
+    if (!existing) return null;
+    const next: StoredDocumentCommentThread = {
+      ...existing,
+      ...patch,
+      updated_at: patch.updated_at ?? Date.now(),
+    };
+    this.database
+      .prepare(
+        `UPDATE document_comment_threads SET
+           current_revision_id = ?,
+           anchor_kind = ?,
+           anchor_json = ?,
+           anchor_status = ?,
+           conflict_detail = ?,
+           edit_intent = ?,
+           status = ?,
+           resolved_by_user_id = ?,
+           resolved_at = ?,
+           updated_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        next.current_revision_id,
+        next.anchor_kind,
+        next.anchor_json,
+        next.anchor_status,
+        next.conflict_detail,
+        next.edit_intent,
+        next.status,
+        next.resolved_by_user_id,
+        next.resolved_at,
+        next.updated_at,
+        threadId
+      );
+    return next;
+  }
+
+  async listMessages(
+    threadId: string
+  ): Promise<StoredDocumentCommentMessage[]> {
+    return this.database
+      .prepare(
+        `SELECT * FROM document_comment_messages
+          WHERE thread_id = ?
+          ORDER BY created_at ASC`
+      )
+      .all(threadId) as StoredDocumentCommentMessage[];
+  }
+
+  async listMessagesForFile(
+    fileId: string,
+    includeResolved = false
+  ): Promise<StoredDocumentCommentMessage[]> {
+    if (includeResolved) {
+      return this.database
+        .prepare(
+          `SELECT m.* FROM document_comment_messages m
+            INNER JOIN document_comment_threads t ON m.thread_id = t.id
+            WHERE t.file_id = ?
+            ORDER BY m.created_at ASC`
+        )
+        .all(fileId) as StoredDocumentCommentMessage[];
+    }
+    return this.database
+      .prepare(
+        `SELECT m.* FROM document_comment_messages m
+          INNER JOIN document_comment_threads t ON m.thread_id = t.id
+          WHERE t.file_id = ? AND t.status != 'resolved'
+          ORDER BY m.created_at ASC`
+      )
+      .all(fileId) as StoredDocumentCommentMessage[];
+  }
+
+  async insertMessage(record: StoredDocumentCommentMessage): Promise<void> {
+    this.database
+      .prepare(
+        `INSERT INTO document_comment_messages (
+           id, thread_id, author_user_id, author_kind, body,
+           mentions_ai, target_revision_id, diff_json, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        record.id,
+        record.thread_id,
+        record.author_user_id,
+        record.author_kind,
+        record.body,
+        record.mentions_ai,
+        record.target_revision_id,
+        record.diff_json,
+        record.created_at
+      );
+  }
+}
+
 export const createSQLiteExtensionRepositories = (
   database: Database.Database
 ): ExtensionRepositories => ({
@@ -923,4 +1852,10 @@ export const createSQLiteExtensionRepositories = (
   pluginDiscovery: new SQLitePluginDiscoveryRepository(database),
   pluginUsage: new SQLitePluginUsageRepository(database),
   voiceProfiles: new SQLiteVoiceProfileRepository(database),
+  providerAccounts: new SQLiteProviderAccountRepository(database),
+  providerQuotaPools: new SQLiteProviderQuotaPoolRepository(database),
+  providerModelDeployments: new SQLiteProviderModelDeploymentRepository(
+    database
+  ),
+  documentReview: new SQLiteDocumentReviewRepository(database),
 });

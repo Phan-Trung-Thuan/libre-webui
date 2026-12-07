@@ -44,6 +44,7 @@ import {
   Search,
   BookText,
   GraduationCap,
+  UserCheck,
   Wrench,
 } from 'lucide-react';
 // Administration lives in its own chunk; most sessions never open it.
@@ -61,6 +62,7 @@ import { SettingsImageGenerationTab } from '@/components/settings/SettingsImageG
 import { SettingsModelsTab } from '@/components/settings/SettingsModelsTab';
 import { SettingsShortcutsTab } from '@/components/settings/SettingsShortcutsTab';
 import { SettingsPluginsTab } from '@/components/settings/SettingsPluginsTab';
+import { SettingsAccountsTab } from '@/components/settings/SettingsAccountsTab';
 import { SettingsSearchTab } from '@/components/settings/SettingsSearchTab';
 import { SettingsSessionsTab } from '@/components/settings/SettingsSessionsTab';
 import { SettingsNotificationsTab } from '@/components/settings/SettingsNotificationsTab';
@@ -94,6 +96,7 @@ import {
   chatModelSelectionFromKey,
   chatModelSelectionKeyForModels,
   withUnavailableChatModel,
+  withAutoChatModel,
 } from '@/utils/chatModelSelection';
 import {
   preferencesApi,
@@ -150,12 +153,16 @@ interface SettingsModalProps {
   onClose: () => void;
   /** Tab to open on, for entry points that target one directly. */
   initialTab?: string;
+  initialProviderId?: string;
+  initialOAuthSession?: import('@/types').CodexOAuthLoginSessionView;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   initialTab,
+  initialProviderId,
+  initialOAuthSession,
 }) => {
   const {
     models,
@@ -216,7 +223,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     providerId: selectedProviderId,
   };
   const defaultSelectorModels = withUnavailableChatModel(
-    models,
+    withAutoChatModel(models),
     defaultSelection
   );
   const taskSelection = {
@@ -226,8 +233,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
   const taskSelectorModels =
     taskSelection.model === AUTO_TITLE_CURRENT_MODEL
-      ? models
-      : withUnavailableChatModel(models, taskSelection);
+      ? withAutoChatModel(models)
+      : withUnavailableChatModel(withAutoChatModel(models), taskSelection);
   const currentTaskModel =
     taskSelection.model === AUTO_TITLE_CURRENT_MODEL
       ? AUTO_TITLE_CURRENT_MODEL
@@ -240,7 +247,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     providerId: preferences.visionProviderId,
   };
   const visionSelectorModels = withUnavailableChatModel(
-    models,
+    withAutoChatModel(models),
     visionSelection
   );
   const currentVisionModel = visionSelection.model
@@ -1690,6 +1697,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     'image-gen': 'image generation size quality style',
     plugins:
       'api key provider connection openai anthropic groq gemini deepseek meta muse modal baseten bedrock aws amazon',
+    accounts:
+      'oauth account accounts codex chatgpt github copilot xai grok kimi subscription cli multi-account quota',
     search: 'web search searxng internet browse sources',
     shortcuts: 'keyboard keys hotkeys shortcut command palette',
     sessions: 'sessions devices sign out logout revoke security login',
@@ -1796,6 +1805,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       id: 'connections',
       label: t('settings.groups.connections', 'Connections'),
       tabs: [
+        {
+          id: 'accounts',
+          label: t('settings.tabs.accounts', 'Accounts'),
+          icon: UserCheck,
+        },
         { id: 'plugins', label: t('settings.tabs.plugins'), icon: Puzzle },
         {
           id: 'tools',
@@ -2023,6 +2037,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'api-keys':
         return <SettingsApiKeysTab />;
 
+      case 'accounts':
+        return (
+          <SettingsAccountsTab
+            initialProviderId={initialProviderId}
+            initialOAuthSession={initialOAuthSession}
+            plugins={plugins}
+            loading={pluginLoading}
+            onActivatePlugin={handleActivatePlugin}
+            onAccountsChanged={() => {
+              void loadPlugins();
+              void loadModels();
+            }}
+            onOpenPluginsTab={() => setActiveTab('plugins')}
+          />
+        );
+
       case 'plugins':
         return (
           <SettingsPluginsTab
@@ -2055,6 +2085,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onExportPlugin={handleExportPlugin}
             onSaveApiKey={handleSaveApiKey}
             onDeleteApiKey={handleDeleteApiKey}
+            onOpenAccountsTab={() => setActiveTab('accounts')}
           />
         );
 

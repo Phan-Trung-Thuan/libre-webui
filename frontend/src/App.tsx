@@ -76,12 +76,17 @@ import { cn } from '@/utils';
 import { createLogger } from '@/utils/logger';
 import websocketService from '@/utils/websocket';
 import { armTTSAudioPlaybackUnlock } from '@/utils/ttsBatching';
+import { providerAccountsApi } from '@/utils/api/providerAccountsApi';
+import type { CodexOAuthLoginSessionView } from '@/types';
 
 const logger = createLogger('app');
 
 // Lazy load pages for code splitting
 const HomePage = React.lazy(() => import('@/pages/HomePage'));
 const ChatPage = React.lazy(() => import('@/pages/ChatPage'));
+const SetupAssistantPage = React.lazy(
+  () => import('@/pages/SetupAssistantPage')
+);
 // The release-notes modal is the only thing on the first paint that renders
 // markdown; loading it on demand keeps the markdown stack off the sign-in
 // page and out of every session that has already dismissed the notes.
@@ -113,6 +118,11 @@ const SettingsModal = React.lazy(() =>
 const ArtifactSlideOutPanel = React.lazy(() =>
   import('@/components/ArtifactSlideOutPanel').then(module => ({
     default: module.ArtifactSlideOutPanel,
+  }))
+);
+const DocumentPreviewPanel = React.lazy(() =>
+  import('@/components/documents/DocumentPreviewPanel').then(module => ({
+    default: module.DocumentPreviewPanel,
   }))
 );
 const FirstTimeSetup = React.lazy(() =>
@@ -161,16 +171,30 @@ const SidebarLayoutSpacer: React.FC<{ isOpen: boolean; compact: boolean }> = ({
 // desktop instead of being covered. The panel itself is fixed-positioned and
 // fills exactly this space.
 const ArtifactLayoutSpacer: React.FC = () => {
-  const { artifactPanelOpen, artifactPanelWidth, artifactPanelResizing } =
-    useAppStore();
+  const {
+    artifactPanelOpen,
+    artifactPanelWidth,
+    artifactPanelResizing,
+    documentPreviewOpen,
+    documentPreviewFullscreen,
+    documentPreviewWidth,
+    documentPreviewResizing,
+  } = useAppStore();
+  const reservedWidth =
+    documentPreviewOpen && !documentPreviewFullscreen
+      ? documentPreviewWidth
+      : artifactPanelOpen
+        ? artifactPanelWidth
+        : 0;
+  const resizing = artifactPanelResizing || documentPreviewResizing;
   return (
     <div
       aria-hidden='true'
       className={cn(
         'hidden md:block shrink-0',
-        !artifactPanelResizing && 'transition-[width] duration-300 ease-out'
+        !resizing && 'transition-[width] duration-300 ease-out'
       )}
-      style={{ width: artifactPanelOpen ? artifactPanelWidth : 0 }}
+      style={{ width: reservedWidth }}
     />
   );
 };
@@ -274,6 +298,9 @@ const AppContent: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Which settings tab to open on; the shortcuts key jumps straight to its own.
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
+  const [settingsProviderId, setSettingsProviderId] = useState<string>();
+  const [settingsOAuthSession, setSettingsOAuthSession] =
+    useState<CodexOAuthLoginSessionView>();
   // User Management is a Settings tab; /users and the sidebar shortcut open it.
   const openUserManagement = useCallback(() => {
     setSettingsTab('users');
@@ -292,6 +319,8 @@ const AppContent: React.FC = () => {
     preferences,
     artifactPanelOpen,
     closeArtifactPanel,
+    documentPreviewOpen,
+    documentPreviewTarget,
   } = useAppStore();
   const {
     systemInfo,
@@ -611,6 +640,69 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const setupAssistant = (
+    <SetupAssistantPage
+      onOpenProvider={async id => {
+        // Reserve the tab during the click so async OAuth setup can navigate it.
+        const popup = window.open('about:blank', '_blank');
+        if (popup) popup.opener = null;
+        let installToast: string | undefined;
+        try {
+          if (id === 'antigravity-oauth') {
+            const capabilities = await providerAccountsApi.getCapabilities(id);
+            const oauth = capabilities.data?.interactiveOAuth;
+            if (oauth?.canInstallCli && !oauth.cliDetected) {
+              installToast = toast.loading(t('setupAssistant.installingAgy'));
+              const install = await providerAccountsApi.installCli(id);
+              if (!install.success || !install.data)
+                throw new Error(install.error);
+              let job = install.data;
+              const deadline = Date.now() + 120_000;
+              while (job.status === 'running' && Date.now() < deadline) {
+                await new Promise(resolve => window.setTimeout(resolve, 1200));
+                const status =
+                  await providerAccountsApi.getCliInstallStatus(id);
+                if (!status.success || !status.data)
+                  throw new Error(status.error);
+                if (!status.data.job && status.data.cliDetected) break;
+                job = status.data.job ?? job;
+              }
+              if (job.status === 'failed' || Date.now() >= deadline)
+                throw new Error(job.error ?? t('setupAssistant.installingAgy'));
+            }
+          }
+          const response =
+            id === 'codex-oauth'
+              ? await providerAccountsApi.startCodexOAuthLogin()
+              : await providerAccountsApi.startOAuthLogin(id);
+          if (!response.success || !response.data)
+            throw new Error(response.error);
+          if (response.data.authorizeUrl && popup && !popup.closed) {
+            popup.location.replace(response.data.authorizeUrl);
+          } else {
+            popup?.close();
+          }
+          setSettingsProviderId(id);
+          setSettingsOAuthSession(response.data);
+          setSettingsTab('accounts');
+          setSettingsOpen(true);
+        } catch (error) {
+          popup?.close();
+          throw error;
+        } finally {
+          if (installToast) toast.dismiss(installToast);
+        }
+      }}
+      onOpenSection={id => {
+        if (id === 'model-manager' && systemInfo.ollamaEnabled === false)
+          throw new Error();
+        setSettingsProviderId(undefined);
+        setSettingsTab(id);
+        setSettingsOpen(true);
+      }}
+    />
+  );
+
   return (
     <>
       {/* Show full layout only if system doesn't require auth or user is authenticated */}
@@ -626,6 +718,7 @@ const AppContent: React.FC = () => {
           <Routes>
             <Route path='/' element={<HomePage />} />
             <Route path='/chat' element={<ChatPage />} />
+            <Route path='/setup-assistant' element={setupAssistant} />
             <Route path='/c/:sessionId' element={<ChatPage />} />
             <Route path='/personas' element={<PersonasPage />} />
             <Route path='/gallery' element={<GalleryPage />} />
@@ -697,6 +790,7 @@ const AppContent: React.FC = () => {
                   <Routes>
                     <Route path='/' element={<HomePage />} />
                     <Route path='/chat' element={<ChatPage />} />
+                    <Route path='/setup-assistant' element={setupAssistant} />
                     <Route path='/c/:sessionId' element={<ChatPage />} />
                     <Route path='/personas' element={<PersonasPage />} />
                     <Route path='/gallery' element={<GalleryPage />} />
@@ -769,7 +863,13 @@ const AppContent: React.FC = () => {
           <SettingsModal
             isOpen={settingsOpen}
             initialTab={settingsTab}
-            onClose={() => setSettingsOpen(false)}
+            initialProviderId={settingsProviderId}
+            initialOAuthSession={settingsOAuthSession}
+            onClose={() => {
+              setSettingsProviderId(undefined);
+              setSettingsOAuthSession(undefined);
+              setSettingsOpen(false);
+            }}
           />
         </Suspense>
       )}
@@ -784,6 +884,13 @@ const AppContent: React.FC = () => {
       {hasWorkspaceAccess && artifactPanelOpen && (
         <Suspense fallback={null}>
           <ArtifactSlideOutPanel />
+        </Suspense>
+      )}
+
+      {/* PF01/PF02 Document Preview & Comment-to-Edit Panel */}
+      {hasWorkspaceAccess && documentPreviewOpen && (
+        <Suspense fallback={null}>
+          <DocumentPreviewPanel key={documentPreviewTarget?.fileId} />
         </Suspense>
       )}
 

@@ -158,6 +158,17 @@ const encryptLegacyText = (plaintext, keyHex) => {
 
 const removeDurableJobsMigration = database => {
   database.exec(`
+    DELETE FROM _libre_schema_migrations WHERE version = 33;
+    DROP TABLE document_comment_messages;
+    DROP TABLE document_comment_threads;
+    DROP TABLE document_locks;
+    DROP TABLE document_revisions;
+    DELETE FROM _libre_schema_migrations WHERE version = 32;
+    DROP INDEX IF EXISTS idx_plugin_usage_events_account;
+    ALTER TABLE plugin_usage_events DROP COLUMN account_id;
+    DROP TABLE provider_model_deployments;
+    DROP TABLE provider_quota_pools;
+    DROP TABLE provider_accounts;
     DELETE FROM _libre_schema_migrations WHERE version = 31;
     ALTER TABLE work_runs DROP COLUMN think;
     DELETE FROM _libre_schema_migrations WHERE version = 30;
@@ -1181,7 +1192,7 @@ test('released v0.21.3 main SQLite state upgrades through startup', t => {
     );
     assert.deepEqual(
       firstLedger.map(row => row.version),
-      Array.from({ length: 31 }, (_, index) => index + 1),
+      Array.from({ length: 33 }, (_, index) => index + 1),
       'the adopted ledger must be canonical, contiguous, and complete'
     );
     assert.ok(
@@ -1192,8 +1203,8 @@ test('released v0.21.3 main SQLite state upgrades through startup', t => {
     assert.deepEqual(migrations.preflightSQLiteMigrationLedger(upgraded), {
       dialect: 'sqlite',
       status: 'compatible',
-      currentVersion: 31,
-      targetVersion: 31,
+      currentVersion: 33,
+      targetVersion: 33,
       minimumSupportedVersion: 1,
     });
   } finally {
@@ -1236,8 +1247,8 @@ test('released v0.21.3 main SQLite state upgrades through startup', t => {
     assert.deepEqual(migrations.preflightSQLiteMigrationLedger(reopened), {
       dialect: 'sqlite',
       status: 'compatible',
-      currentVersion: 31,
-      targetVersion: 31,
+      currentVersion: 33,
+      targetVersion: 33,
       minimumSupportedVersion: 1,
     });
   } finally {
@@ -1392,7 +1403,7 @@ test('legacy SQLite schema is adopted into immutable checksummed migrations', t 
     'released migration v18 DDL and checksum must stay immutable'
   );
 
-  assert.equal(migrations.getSchemaCompatibilityState().targetVersion, 31);
+  assert.equal(migrations.getSchemaCompatibilityState().targetVersion, 33);
   assert.deepEqual(
     migrations.inspectSQLiteSchema(database).appliedMigrations.map(row => ({
       version: row.version,
@@ -1618,6 +1629,20 @@ test('legacy SQLite schema is adopted into immutable checksummed migrations', t 
           '0797af144de0ed923d560b22c06affb710b0c8c70489f191e7ea058db93654e4',
         checksumMatches: true,
       },
+      {
+        version: 32,
+        name: 'provider-accounts-quotas',
+        checksum:
+          '3e818133e92ac3baa6679b8b7326ec1e52b296d32910883f3c759b5aa50807cd',
+        checksumMatches: true,
+      },
+      {
+        version: 33,
+        name: 'document-preview-comments',
+        checksum:
+          '83886dd932e69387eaaab2135787f66b9b316e20c6ff963016c7d171ccda89a2',
+        checksumMatches: true,
+      },
     ]
   );
   assert.deepEqual(
@@ -1632,15 +1657,15 @@ test('legacy SQLite schema is adopted into immutable checksummed migrations', t 
   assert.deepEqual(migrations.runSQLiteMigrationCoordinator(database), {
     dialect: 'sqlite',
     status: 'compatible',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   assert.equal(
     database
       .prepare('SELECT COUNT(*) AS count FROM _libre_schema_migrations')
       .get().count,
-    31
+    33
   );
 
   migrations.runSQLiteMigrationCoordinator(database);
@@ -1648,7 +1673,7 @@ test('legacy SQLite schema is adopted into immutable checksummed migrations', t 
     database
       .prepare('SELECT COUNT(*) AS count FROM _libre_schema_migrations')
       .get().count,
-    31
+    33
   );
 });
 
@@ -1661,6 +1686,17 @@ test('v13 installs and inspects the subject-filtered event replay index', t => {
   t.after(() => database.close());
 
   database.exec(`
+    DELETE FROM _libre_schema_migrations WHERE version = 33;
+    DROP TABLE document_comment_messages;
+    DROP TABLE document_comment_threads;
+    DROP TABLE document_locks;
+    DROP TABLE document_revisions;
+    DELETE FROM _libre_schema_migrations WHERE version = 32;
+    DROP INDEX IF EXISTS idx_plugin_usage_events_account;
+    ALTER TABLE plugin_usage_events DROP COLUMN account_id;
+    DROP TABLE provider_model_deployments;
+    DROP TABLE provider_quota_pools;
+    DROP TABLE provider_accounts;
     DELETE FROM _libre_schema_migrations WHERE version = 31;
     ALTER TABLE work_runs DROP COLUMN think;
     DELETE FROM _libre_schema_migrations WHERE version = 30;
@@ -1757,13 +1793,13 @@ test('v13 installs and inspects the subject-filtered event replay index', t => {
     dialect: 'sqlite',
     status: 'migrating',
     currentVersion: 12,
-    targetVersion: 31,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
 
   assert.equal(
     migrations.runSQLiteMigrationCoordinator(database).currentVersion,
-    31
+    33
   );
   assert.deepEqual(
     database
@@ -1794,6 +1830,17 @@ test('v18 preflight permits the team collaboration migration', t => {
   });
 
   database.exec(`
+    DELETE FROM _libre_schema_migrations WHERE version = 33;
+    DROP TABLE document_comment_messages;
+    DROP TABLE document_comment_threads;
+    DROP TABLE document_locks;
+    DROP TABLE document_revisions;
+    DELETE FROM _libre_schema_migrations WHERE version = 32;
+    DROP INDEX IF EXISTS idx_plugin_usage_events_account;
+    ALTER TABLE plugin_usage_events DROP COLUMN account_id;
+    DROP TABLE provider_model_deployments;
+    DROP TABLE provider_quota_pools;
+    DROP TABLE provider_accounts;
     DELETE FROM _libre_schema_migrations WHERE version = 31;
     ALTER TABLE work_runs DROP COLUMN think;
     DELETE FROM _libre_schema_migrations WHERE version = 30;
@@ -1861,12 +1908,12 @@ test('v18 preflight permits the team collaboration migration', t => {
     dialect: 'sqlite',
     status: 'migrating',
     currentVersion: 18,
-    targetVersion: 31,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   assert.equal(
     migrations.runSQLiteMigrationCoordinator(database).currentVersion,
-    31
+    33
   );
   assert.deepEqual(
     database
@@ -1915,8 +1962,8 @@ test('historical v13 checksum is repaired only for the canonical replay index', 
   assert.deepEqual(migrations.preflightSQLiteMigrationLedger(database), {
     dialect: 'sqlite',
     status: 'migrating',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   assert.deepEqual(
@@ -1928,8 +1975,8 @@ test('historical v13 checksum is repaired only for the canonical replay index', 
   assert.deepEqual(migrations.runSQLiteMigrationCoordinator(database), {
     dialect: 'sqlite',
     status: 'compatible',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   const afterRows = database
@@ -2087,8 +2134,8 @@ test('recognized v2 and v13 checksum repairs commit atomically', t => {
   assert.deepEqual(migrations.runSQLiteMigrationCoordinator(database), {
     dialect: 'sqlite',
     status: 'compatible',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   const repaired = database
@@ -2121,7 +2168,7 @@ test('v8 startup preserves user-owned and durable state through v9-v14', t => {
     dialect: 'sqlite',
     status: 'migrating',
     currentVersion: 8,
-    targetVersion: 31,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
 
@@ -2398,8 +2445,8 @@ test('v8 startup preserves user-owned and durable state through v9-v14', t => {
   assert.deepEqual(migrations.preflightSQLiteMigrationLedger(migrated), {
     dialect: 'sqlite',
     status: 'compatible',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
 });
@@ -2423,11 +2470,11 @@ test('vector schema is installed only through checksummed migration v2', t => {
   assert.equal(before.currentVersion, 1);
   assert.equal(before.status, 'migrating');
   assert.equal(before.compatible, false);
-  assert.match(before.reason, /requires migration to version 31/);
+  assert.match(before.reason, /requires migration to version 33/);
   assert.ok(before.missing.includes('platform_vector_entries (table)'));
 
   const migrated = migrations.runSQLiteMigrationCoordinator(database);
-  assert.equal(migrated.currentVersion, 31);
+  assert.equal(migrated.currentVersion, 33);
   assert.equal(migrated.status, 'compatible');
   assert.equal(migrations.inspectSQLiteSchema(database).missing.length, 0);
 });
@@ -2462,7 +2509,7 @@ test('historical vector checksum is repaired only in the atomic live coordinator
     dialect: 'sqlite',
     status: 'migrating',
     currentVersion: 2,
-    targetVersion: 31,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   assert.deepEqual(
@@ -2474,8 +2521,8 @@ test('historical vector checksum is repaired only in the atomic live coordinator
   assert.deepEqual(migrations.runSQLiteMigrationCoordinator(database), {
     dialect: 'sqlite',
     status: 'compatible',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   const repaired = database
@@ -2485,7 +2532,7 @@ test('historical vector checksum is repaired only in the atomic live coordinator
         ORDER BY version`
     )
     .all();
-  assert.equal(repaired.length, 31);
+  assert.equal(repaired.length, 33);
   assert.equal(repaired[1].checksum, migrationChecksum(2));
   assert.equal(repaired[1].applied_at, appliedAt);
   assert.equal(
@@ -2522,8 +2569,8 @@ test('historical vector checksum repairs under coherent later ledger rows', t =>
   assert.deepEqual(migrations.preflightSQLiteMigrationLedger(database), {
     dialect: 'sqlite',
     status: 'migrating',
-    currentVersion: 31,
-    targetVersion: 31,
+    currentVersion: 33,
+    targetVersion: 33,
     minimumSupportedVersion: 1,
   });
   assert.deepEqual(fs.readFileSync(databasePath), beforeBytes);

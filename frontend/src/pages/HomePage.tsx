@@ -128,6 +128,18 @@ export const HomePage: React.FC = () => {
             </button>
             <button
               type='button'
+              data-testid='home-setup-assistant'
+              className={rowClass}
+              onClick={() => navigate('/setup-assistant')}
+            >
+              <Bot
+                className='h-4 w-4 shrink-0 text-ink-subtle'
+                aria-hidden='true'
+              />
+              <span className='flex-1'>{t('setupAssistant.title')}</span>
+            </button>
+            <button
+              type='button'
               data-testid='home-incognito-chat'
               className={rowClass}
               onClick={() => startIncognitoChat(navigate)}

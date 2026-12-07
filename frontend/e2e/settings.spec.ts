@@ -125,6 +125,331 @@ test('settings modal lazy-loads and switches languages from async locale chunks'
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
+test('Setup Assistant applies a language change immediately and supports undo', async ({
+  page,
+}) => {
+  await mockLibreWebUiApi(page);
+  await page.route('**/api/chat/setup-assistant', route =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          content: JSON.stringify({
+            reply: 'Tiếng Việt is available.',
+            action: { kind: 'language', value: 'vi' },
+          }),
+        },
+      },
+    })
+  );
+  await page.goto('/');
+  await page.getByTestId('home-setup-assistant').click();
+  const panel = page.getByTestId('setup-assistant-chat');
+  await expect(panel.locator('[data-composer-box] textarea')).toBeVisible();
+  await panel
+    .locator('#setup-assistant-request')
+    .fill('Change the language to Vietnamese');
+  await panel.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(
+    panel.getByText('Change the language to Vietnamese', { exact: true })
+  ).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await expect(
+    panel.getByRole('button', { name: 'Áp dụng', exact: true })
+  ).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.getByRole('button', { name: 'New tab', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'New tab' });
+  await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Setup Assistant');
+  await menu.getByRole('menuitem', { name: 'Setup Assistant' }).click();
+  await expect(panel).toBeVisible();
+});
+
+test('Setup Assistant uses model proposals and conversation history', async ({
+  page,
+}) => {
+  await mockLibreWebUiApi(page);
+  const requests: { role: string; content: string }[][] = [];
+  const responses = [
+    { reply: 'Bạn muốn chỉnh giao diện hay kết nối tài khoản?', action: null },
+    {
+      reply: 'Mình có thể chuyển giao diện sang nền sáng.',
+      action: { kind: 'theme', value: 'light' },
+    },
+    {
+      reply: 'Mình có thể mở trang đăng nhập Antigravity.',
+      action: { kind: 'provider', value: 'antigravity-oauth' },
+    },
+    {
+      reply: 'Invalid action.',
+      action: { kind: 'provider', value: 'https://example.com' },
+    },
+  ];
+  await page.route('**/api/chat/setup-assistant', route => {
+    const body = route.request().postDataJSON();
+    expect(body.providerType).toBe('ollama');
+    expect(body.model).toBe('libre:auto');
+    const answer = responses[requests.length];
+    requests.push(body.messages);
+    return route.fulfill({
+      json: { success: true, data: { content: JSON.stringify(answer) } },
+    });
+  });
+  await page.goto('/setup-assistant');
+  const panel = page.getByTestId('setup-assistant-chat');
+  const input = panel.locator('#setup-assistant-request');
+  await input.fill('Mình muốn cài đặt lại một chút');
+  await expect(panel.getByRole('button', { name: 'Send' })).toBeEnabled();
+  await input.press('Enter');
+  await expect(
+    panel.getByText('Bạn muốn chỉnh giao diện hay kết nối tài khoản?')
+  ).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Apply action' })).toHaveCount(
+    0
+  );
+  await input.fill('Cái đầu tiên, nền trắng như giấy nhé');
+  await input.press('Enter');
+  await expect(panel.getByRole('button', { name: 'Undo' })).toBeVisible();
+  expect(requests[1].map(message => message.role)).toEqual([
+    'system',
+    'user',
+    'assistant',
+    'user',
+  ]);
+  expect(requests[1][2].content).toContain(responses[0].reply);
+  await expect(panel.getByRole('button', { name: 'Apply action' })).toHaveCount(
+    0
+  );
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  await input.fill(
+    'hãy giúp tôi kết nối antigravity, tôi có 1 account google ai pro'
+  );
+  await input.press('Enter');
+  await expect(
+    panel.getByRole('button', { name: 'Sign in to Antigravity' })
+  ).toBeVisible();
+  expect(requests[2][4].content).toContain('"outcome":"done"');
+  await input.fill('Thử mở cấu hình khác');
+  await input.press('Enter');
+  await expect(
+    panel.getByText(/could not produce a valid reply/)
+  ).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Apply action' })).toHaveCount(
+    0
+  );
+});
+
+test('Setup Assistant distinguishes an unavailable Auto route from an invalid model reply', async ({
+  page,
+}) => {
+  await mockLibreWebUiApi(page);
+  await page.route('**/api/chat/setup-assistant', route =>
+    route.fulfill({
+      status: 429,
+      json: { success: false, code: 'AUTO_ROUTING_UNAVAILABLE' },
+    })
+  );
+  await page.goto('/setup-assistant');
+  const panel = page.getByTestId('setup-assistant-chat');
+  const input = panel.locator('#setup-assistant-request');
+  await input.fill('Switch to light mode');
+  await expect(
+    panel.getByRole('button', { name: 'Send', exact: true })
+  ).toBeEnabled();
+  await input.press('Enter');
+  await expect(
+    panel.getByText(/Auto routing found no eligible model/)
+  ).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('Setup Assistant uses the chat model picker on a narrow screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'libre-webui-app-state',
+      JSON.stringify({ state: { sidebarOpen: false } })
+    );
+  });
+  await mockLibreWebUiApi(page, {
+    models: [],
+    plugins: createProviderWorkspacePlugins(),
+  });
+  await page.route('**/api/chat/setup-assistant', route => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      model: 'gpt-cloud',
+      providerId: 'openai-cloud',
+      providerType: 'plugin',
+    });
+    return route.fulfill({
+      json: {
+        success: true,
+        data: {
+          content: JSON.stringify({ reply: 'How can I help?', action: null }),
+        },
+      },
+    });
+  });
+  await page.goto('/setup-assistant');
+  const composer = page.locator('[data-composer-box]');
+  const picker = composer.getByRole('button', { name: /Select a setup model/ });
+  await picker.click();
+  const dialog = page.getByRole('dialog', { name: 'Select a model' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox').fill('gpt-cloud');
+  await dialog
+    .locator('[data-model-value="plugin:openai-cloud:gpt-cloud"]')
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(picker).toContainText(/cloud/i);
+  await composer
+    .locator('#setup-assistant-request')
+    .fill('Help me set up Libre');
+  await composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('How can I help?')).toBeVisible();
+});
+
+test('Setup Assistant offers Auto and opens Antigravity sign-in directly', async ({
+  page,
+  context,
+}) => {
+  const plugins = createProviderWorkspacePlugins();
+  const agy = {
+    ...plugins[0],
+    id: 'antigravity-oauth',
+    name: 'Antigravity (agy)',
+    model_map: ['agy-chat'],
+  };
+  const codex = {
+    ...plugins[0],
+    id: 'codex-oauth',
+    name: 'Codex (ChatGPT)',
+    model_map: ['gpt-6-luna'],
+  };
+  await mockLibreWebUiApi(page, { plugins: [...plugins, codex, agy] });
+  await page.route('**/api/plugins/status/all', route =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: [
+          { id: agy.id, active: true, available: false },
+          { id: codex.id, active: true, available: true },
+        ],
+      },
+    })
+  );
+  await page.route('**/api/chat/setup-assistant', route => {
+    expect(route.request().postDataJSON().model).toBe('libre:auto');
+    return route.fulfill({
+      json: {
+        success: true,
+        data: {
+          content: JSON.stringify({
+            reply: 'Continue by signing in.',
+            action: { kind: 'provider', value: agy.id },
+          }),
+        },
+      },
+    });
+  });
+  const steps: string[] = [];
+  await page.route('**/api/provider-accounts/capabilities?*', route =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          pluginId: agy.id,
+          supportedAuthTypes: ['oauth'],
+          interactiveOAuth: {
+            canInstallCli: true,
+            cliDetected: steps.includes('install'),
+          },
+          codexCliSession: {},
+        },
+      },
+    })
+  );
+  await page.route(
+    '**/api/provider-accounts/oauth/antigravity-oauth/install-cli',
+    route => {
+      steps.push('install');
+      return route.fulfill({
+        json: { success: true, data: { status: 'completed' } },
+      });
+    }
+  );
+  const authorizeUrl = 'https://accounts.google.com/o/oauth2/v2/auth';
+  await context.route(authorizeUrl, route =>
+    route.fulfill({ body: 'Mock Google sign-in' })
+  );
+  await page.route(
+    '**/api/provider-accounts/oauth/antigravity-oauth/start',
+    route => {
+      steps.push('start');
+      return route.fulfill({
+        json: {
+          success: true,
+          data: {
+            sessionId: 'agy-setup',
+            pluginId: agy.id,
+            status: 'pending',
+            flowType: 'cli_paste',
+            acceptsPaste: true,
+            authorizeUrl,
+          },
+        },
+      });
+    }
+  );
+  await page.goto('/setup-assistant');
+  await page.getByRole('button', { name: /Select a setup model/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Select a model' });
+  await expect(picker.getByText('Antigravity (agy)')).toHaveCount(0);
+  await expect(
+    picker.getByTestId('model-selector-provider').filter({ hasText: 'Codex' })
+  ).toBeVisible();
+  await picker.locator('[data-model-value="ollama:libre%3Aauto"]').click();
+  const panel = page.getByTestId('setup-assistant-chat');
+  const input = panel.locator('#setup-assistant-request');
+  await input.fill('Help me connect Antigravity');
+  await input.press('Enter');
+  const popupPromise = page.waitForEvent('popup');
+  await panel.getByRole('button', { name: 'Sign in to Antigravity' }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(authorizeUrl);
+  expect(steps).toEqual(['install', 'start']);
+  await expect(
+    page.getByText('Waiting for Antigravity (agy) authorization...')
+  ).toBeVisible();
+});
+
+test('model settings accept Auto routing as a saved selection', async ({
+  page,
+}) => {
+  await mockLibreWebUiApi(page, {
+    preferences: { titleSettings: { autoTitle: true, taskModel: '' } },
+  });
+  await page.goto('/chat');
+  const settings = await openSettingsTab(page, 'models');
+  const auto = 'ollama:libre%3Aauto';
+  const defaultModel = settings.getByTestId('default-model-select');
+  await defaultModel.selectOption(auto);
+  await expect(defaultModel).toHaveValue(auto);
+  await settings.getByTestId('vision-model-select').selectOption(auto);
+  await expect(settings.getByTestId('vision-model-select')).toHaveValue(auto);
+  await settings.getByTestId('task-model-select').selectOption(auto);
+  await expect(settings.getByTestId('task-model-select')).toHaveValue(auto);
+  await page.reload();
+  const reopened = await openSettingsTab(page, 'models');
+  await expect(reopened.getByTestId('default-model-select')).toHaveValue(auto);
+  await expect(
+    page.getByText(/Selected model "libre:auto" is unavailable/)
+  ).toHaveCount(0);
+});
+
 test('vision model selection persists the exact provider-qualified model', async ({
   page,
 }) => {
@@ -191,10 +516,11 @@ test('starring a catalog model moves it to the top and persists', async ({
 
   await page.goto('/chat');
   await expect(page.getByRole('textbox', { name: 'Message...' })).toBeVisible();
-  const settingsPanel = await openSettingsTab(page, 'models');
+  const settingsPanel = await openSettingsTab(page, 'model-manager');
   const catalog = settingsPanel.getByTestId('model-catalog');
   const rows = catalog.getByTestId('model-catalog-row');
 
+  await expect(catalog.getByRole('table')).toBeVisible();
   await expect(rows.first()).toContainText('alpha-model');
   await catalog.getByRole('button', { name: 'Star gamma-model' }).click();
   await expect(rows.first()).toContainText('gamma-model');
@@ -207,7 +533,7 @@ test('starring a catalog model moves it to the top and persists', async ({
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Message...' })).toBeVisible();
-  const reloadedPanel = await openSettingsTab(page, 'models');
+  const reloadedPanel = await openSettingsTab(page, 'model-manager');
   const reloadedCatalog = reloadedPanel.getByTestId('model-catalog');
   const reloadedRows = reloadedCatalog.getByTestId('model-catalog-row');
   await expect(reloadedRows.first()).toContainText('gamma-model');
@@ -219,6 +545,90 @@ test('starring a catalog model moves it to the top and persists', async ({
   await expect
     .poll(() => mockApi.modelCatalogUpdateRequests.at(-1)?.starred)
     .toEqual([]);
+
+  await reloadedCatalog
+    .getByRole('button', { name: 'Star alpha-model' })
+    .click();
+  const alpha = reloadedRows.filter({ hasText: 'alpha-model' });
+  await alpha.getByRole('button', { name: 'Hide from users' }).click();
+  await expect(reloadedRows.last()).toContainText('alpha-model');
+  await alpha.getByRole('button', { name: 'Show to users' }).click();
+  await expect(reloadedRows.first()).toContainText('alpha-model');
+});
+
+test('model catalog saves a private fine-tune specialty', async ({ page }) => {
+  const api = await mockLibreWebUiApi(page, {
+    models: [
+      { name: 'qwen3:legal', size: 1, digest: 'legal-digest', modified_at: '' },
+    ],
+  });
+  await page.goto('/chat');
+  const panel = await openSettingsTab(page, 'model-manager');
+  const row = panel
+    .getByTestId('model-catalog-row')
+    .filter({ hasText: 'qwen3:legal' });
+  await row.getByRole('button', { name: 'Edit model profile' }).click();
+  const strengths = row.getByLabel('Strengths', { exact: true });
+  await strengths.fill('pháp luật, hợp đồng lao động');
+  await strengths.press('Tab');
+  await expect
+    .poll(() =>
+      api.modelCatalogUpdateRequests.some(update =>
+        JSON.stringify(update.metadata).includes('hợp đồng lao động')
+      )
+    )
+    .toBe(true);
+});
+
+test('model catalog opts in to automatic hiding and shows its sources', async ({
+  page,
+}) => {
+  const source = 'https://openai.com/benchmark';
+  const api = await mockLibreWebUiApi(page, {
+    models: [
+      {
+        name: 'catalog-fixture',
+        size: 1,
+        digest: 'old-model',
+        modified_at: '',
+      },
+    ],
+    modelCatalog: {
+      hidden: ['catalog-fixture'],
+      starred: [],
+      order: [],
+      metadata: {},
+      knowledgeResearchStatus: 'reviewComplete',
+      automaticHidden: {
+        'catalog-fixture': {
+          replacement: 'replacement-fixture',
+          sources: [source],
+        },
+      },
+    },
+  });
+  await page.goto('/chat');
+  const panel = await openSettingsTab(page, 'model-manager');
+  const optIn = panel.getByRole('checkbox', {
+    name: /Automatically hide retired or superseded models/,
+  });
+  await optIn.check();
+  await expect(panel.getByTestId('catalog-provider-heading')).toHaveText(
+    'Ollama'
+  );
+  await expect(panel.getByRole('combobox')).toHaveCount(1);
+  await expect(panel.getByRole('status')).toContainText('Review complete');
+  await expect
+    .poll(() => api.modelCatalogUpdateRequests.at(-1)?.knowledgeAutoHide)
+    .toBe(true);
+  const row = panel.getByTestId('model-catalog-row');
+  await expect(row.getByText('Automatically hidden')).toBeVisible();
+  await row.getByRole('button', { name: 'Edit model profile' }).click();
+  await expect(row.getByText('Replaced by replacement-fixture')).toBeVisible();
+  await expect(row.getByRole('link', { name: source })).toHaveAttribute(
+    'href',
+    source
+  );
 });
 
 test('provider workspace searches, selects, and collapses configuration on provider change', async ({
@@ -670,6 +1080,9 @@ test('admin provider settings are collapsed, inherited, sparse, and retryable', 
 
   await selectSettingsTab(settingsPanel, 'plugins');
   await expect(
+    page.getByRole('searchbox', { name: 'Search providers' })
+  ).toHaveAttribute('autocomplete', 'off');
+  await expect(
     page.getByRole('button', { name: 'Upload Plugin', exact: true })
   ).toBeVisible();
   await expect(
@@ -686,8 +1099,10 @@ test('admin provider settings are collapsed, inherited, sparse, and retryable', 
 
   const apiKeyInput = page.getByLabel('API Key', { exact: true });
   await expect(apiKeyInput).toHaveAttribute('type', 'password');
+  await expect(apiKeyInput).toHaveAttribute('autocomplete', 'new-password');
   await page.getByRole('button', { name: 'Show API key' }).click();
   await expect(apiKeyInput).toHaveAttribute('type', 'text');
+  await expect(apiKeyInput).toHaveAttribute('autocomplete', 'off');
   await expect(
     page.getByRole('button', { name: 'Hide API key' })
   ).toBeVisible();
