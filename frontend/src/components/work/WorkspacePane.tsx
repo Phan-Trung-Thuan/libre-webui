@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   BookOpen,
   ExternalLink,
+  Eye,
   File,
   Files as FilesIcon,
   Folder,
@@ -56,6 +57,8 @@ import { WorkspaceDiffView } from '@/components/work/WorkspaceDiffView';
 import { WorkspaceGitPanel } from '@/components/work/WorkspaceGitPanel';
 import { WorkspaceTerminal } from '@/components/work/WorkspaceTerminal';
 import { isRTL } from '@/i18n';
+import { useAppStore } from '@/store/appStore';
+import { buildWorkReviewFileId } from '@/utils/documentReview';
 import type { Persona } from '@/types';
 import type {
   WorkCapabilities,
@@ -775,6 +778,40 @@ export function WorkspacePane({
               )}
               {selectedFile && !showDiff && (
                 <>
+                  <Button
+                    data-testid='work-review-file-button'
+                    size='sm'
+                    variant='ghost'
+                    className='h-8 w-8 rounded-lg px-0 sm:w-auto sm:px-2.5'
+                    onClick={() => {
+                      const fileId = buildWorkReviewFileId(
+                        task.id,
+                        selectedFile.path
+                      );
+                      useAppStore.getState().openDocumentPreview({
+                        fileId,
+                        sourceKind: 'work',
+                        filename:
+                          selectedFile.path.split('/').pop() ||
+                          selectedFile.path,
+                        workTaskId: task.id,
+                        workPath: selectedFile.path,
+                      });
+                    }}
+                    title={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                    aria-label={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                  >
+                    <Eye className='h-3.5 w-3.5' />
+                    <span className='hidden 2xl:inline'>
+                      {t('documentReview.actions.review', {
+                        defaultValue: 'Review',
+                      })}
+                    </span>
+                  </Button>
                   <Button
                     data-testid='work-format-file-button'
                     size='sm'

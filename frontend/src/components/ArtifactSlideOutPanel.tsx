@@ -39,6 +39,7 @@ import { OptimizedSyntaxHighlighter } from '@/components/OptimizedSyntaxHighligh
 import { ArtifactSandboxFrame } from '@/components/ArtifactSandboxFrame';
 import { useAppStore } from '@/store/appStore';
 import { useChatStore } from '@/store/chatStore';
+import { documentReviewApi } from '@/utils/api';
 import {
   buildHtmlArtifactDocument,
   buildSvgArtifactDocument,
@@ -86,6 +87,7 @@ export const ArtifactSlideOutPanel: React.FC = () => {
     artifactPanelOpen,
     artifactPanelArtifact,
     openArtifactPanel,
+    openDocumentPreview,
     closeArtifactPanel,
     theme,
     artifactPanelWidth: panelWidth,
@@ -769,6 +771,59 @@ export const ArtifactSlideOutPanel: React.FC = () => {
               ) : (
                 <Copy className='h-3.5 w-3.5' />
               )}
+            </Button>
+
+            <Button
+              variant='ghost'
+              size='sm'
+              onClick={() => {
+                const ext = getFileExtension(artifact.type);
+                const filename = `${artifact.title || 'artifact'}.${ext}`;
+                const fileId = `artifact:${artifact.id}`;
+                const mimeType =
+                  artifact.type === 'html'
+                    ? 'text/html'
+                    : artifact.type === 'svg'
+                      ? 'image/svg+xml'
+                      : artifact.type === 'react'
+                        ? 'text/jsx'
+                        : 'text/plain';
+                void (async () => {
+                  try {
+                    await documentReviewApi.createRevision(fileId, {
+                      sourceKind: 'artifact',
+                      filename,
+                      mimeType,
+                      content: artifact.content,
+                      summary: 'Opened from Chat Artifact',
+                    });
+                    openDocumentPreview({
+                      fileId,
+                      sourceKind: 'artifact',
+                      filename,
+                    });
+                  } catch (err) {
+                    logger.error(
+                      'Failed to open artifact in Document Review:',
+                      err
+                    );
+                    toast.error(
+                      t('documentReview.errors.openFailed', {
+                        defaultValue: 'Failed to open document for review',
+                      })
+                    );
+                  }
+                })();
+              }}
+              className='h-7 w-7 p-0 hover:bg-gray-100 dark:hover:bg-dark-200'
+              title={t('documentReview.actions.openPreview', {
+                defaultValue: 'Preview & comment',
+              })}
+              aria-label={t('documentReview.actions.openPreview', {
+                defaultValue: 'Preview & comment',
+              })}
+            >
+              <FileText className='h-3.5 w-3.5' />
             </Button>
 
             <Button

@@ -77,6 +77,7 @@ export const SUPPORTED_UPLOAD_EXTENSIONS = [
   'graphql',
   'proto',
   'tf',
+  'tex',
   'dockerfile',
   // Images OCR through the configured vision model.
   'png',

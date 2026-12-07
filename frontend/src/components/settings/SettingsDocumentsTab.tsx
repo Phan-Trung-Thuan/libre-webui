@@ -21,6 +21,7 @@ import {
   BookOpen,
   Check,
   Database,
+  Eye,
   FileText,
   RotateCcw,
   Trash2,
@@ -33,6 +34,7 @@ import { Button, Select } from '@/components/ui';
 import { ShareDialog } from '@/components/ShareDialog';
 import { formatFileSize } from '@/utils';
 import { documentsApi } from '@/utils/api';
+import { useAppStore } from '@/store/appStore';
 import type {
   DocumentSummary,
   EmbeddingStatus,
@@ -538,6 +540,25 @@ function KnowledgeCollectionsSection() {
                       ))}
                     </select>
                   )}
+                  <button
+                    type='button'
+                    onClick={() =>
+                      useAppStore.getState().openDocumentPreview({
+                        fileId: document.id,
+                        sourceKind: 'storage',
+                        filename: document.filename,
+                      })
+                    }
+                    className='rounded p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:text-dark-500 dark:hover:bg-dark-300 dark:hover:text-primary-400'
+                    title={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                    aria-label={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                  >
+                    <Eye className='h-4 w-4' />
+                  </button>
                   <button
                     onClick={() => setPendingDocumentDelete(document.id)}
                     className='text-gray-400 transition-colors hover:text-red-500 dark:text-dark-500'

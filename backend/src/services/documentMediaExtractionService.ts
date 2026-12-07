@@ -84,7 +84,8 @@ const ocrOneWithVisionModel = async (
     userId,
     { temperature: 0 },
     providerSelection,
-    signal
+    signal,
+    { autoRequirements: { vision: true, localOnly: true } }
   );
   const base64 = image.data.toString('base64');
   const result = await chatGenerationService.executeNonStreaming({

@@ -104,6 +104,7 @@ const CODE_EXTENSIONS = [
   'graphql',
   'proto',
   'tf',
+  'tex',
   'dockerfile',
 ] as const;
 

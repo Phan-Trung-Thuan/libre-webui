@@ -16,9 +16,10 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, FileText, X } from 'lucide-react';
+import { BookOpen, Eye, FileText, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
+import { useAppStore } from '@/store/appStore';
 import { documentsApi } from '@/utils/api';
 import { DocumentSummary } from '@/types';
 import { formatFileSize } from '@/utils';
@@ -42,6 +43,7 @@ export const DocumentIndicator: React.FC<DocumentIndicatorProps> = ({
   className = '',
 }) => {
   const { t } = useTranslation();
+  const openDocumentPreview = useAppStore(state => state.openDocumentPreview);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [open, setOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -157,6 +159,26 @@ export const DocumentIndicator: React.FC<DocumentIndicatorProps> = ({
                           : t('settings.documents.library.everyChatScope')}
                       </p>
                     </div>
+                    <button
+                      type='button'
+                      onClick={() => {
+                        setOpen(false);
+                        openDocumentPreview({
+                          fileId: document.id,
+                          sourceKind: 'document',
+                          filename: document.filename,
+                        });
+                      }}
+                      className='shrink-0 rounded p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:text-dark-500 dark:hover:bg-dark-300 dark:hover:text-primary-400'
+                      title={t('documentReview.actions.openPreview', {
+                        defaultValue: 'Preview & comment',
+                      })}
+                      aria-label={t('documentReview.actions.openPreview', {
+                        defaultValue: 'Preview & comment',
+                      })}
+                    >
+                      <Eye className='h-3.5 w-3.5' />
+                    </button>
                     <button
                       onClick={() => setPendingDelete(document.id)}
                       className='shrink-0 text-gray-400 transition-colors hover:text-red-500 dark:text-dark-500'

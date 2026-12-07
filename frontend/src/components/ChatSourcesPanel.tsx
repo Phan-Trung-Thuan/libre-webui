@@ -19,9 +19,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { BookOpen, ChevronUp, FileText, Globe, X } from 'lucide-react';
+import { BookOpen, ChevronUp, Eye, FileText, Globe, X } from 'lucide-react';
 import type { ChatSession } from '@/types';
 import { chatApi, documentsApi } from '@/utils/api';
+import { useAppStore } from '@/store/appStore';
 import { useChatStore } from '@/store/chatStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { createLogger } from '@/utils/logger';
@@ -76,6 +77,7 @@ export const ChatSourcesPanel: React.FC<ChatSourcesPanelProps> = ({
   session,
 }) => {
   const { t, i18n } = useTranslation();
+  const openDocumentPreview = useAppStore(state => state.openDocumentPreview);
   // Keyed by session so switching chats never shows another chat's
   // attachments; private sessions derive an empty list without state work.
   const [attached, setAttached] = useState<{
@@ -371,12 +373,42 @@ export const ChatSourcesPanel: React.FC<ChatSourcesPanelProps> = ({
               >
                 <span className='flex items-center gap-2.5'>
                   <FileText className='h-4 w-4 shrink-0 text-gray-400 dark:text-dark-500' />
-                  <span
+                  <button
+                    type='button'
                     dir='ltr'
-                    className='min-w-0 flex-1 truncate text-[13px] leading-snug text-gray-800 dark:text-dark-800'
+                    onClick={() =>
+                      openDocumentPreview({
+                        fileId: doc.id,
+                        sourceKind: 'document',
+                        filename: doc.filename,
+                      })
+                    }
+                    className='min-w-0 flex-1 truncate text-start text-[13px] leading-snug text-gray-800 hover:text-primary-600 hover:underline dark:text-dark-800 dark:hover:text-primary-400'
+                    title={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
                   >
                     {doc.filename}
-                  </span>
+                  </button>
+                  <button
+                    type='button'
+                    onClick={() =>
+                      openDocumentPreview({
+                        fileId: doc.id,
+                        sourceKind: 'document',
+                        filename: doc.filename,
+                      })
+                    }
+                    className='shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:text-primary-600 dark:text-dark-500 dark:hover:text-primary-400'
+                    aria-label={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                    title={t('documentReview.actions.openPreview', {
+                      defaultValue: 'Preview & comment',
+                    })}
+                  >
+                    <Eye className='h-3.5 w-3.5' />
+                  </button>
                   {doc.used && (
                     <>
                       <span
