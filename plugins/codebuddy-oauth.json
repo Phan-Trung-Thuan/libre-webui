@@ -1,0 +1,14 @@
+{
+  "id": "codebuddy-oauth",
+  "name": "CodeBuddy (OAuth)",
+  "type": "completion",
+  "endpoint": "https://www.codebuddy.cn/v1/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "CODEBUDDY_OAUTH_ACCOUNT"
+  },
+  "model_map": [
+    "codebuddy-default"
+  ]
+}

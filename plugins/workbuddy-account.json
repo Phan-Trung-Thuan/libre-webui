@@ -1,0 +1,14 @@
+{
+  "id": "workbuddy-account",
+  "name": "WorkBuddy (Desktop)",
+  "type": "completion",
+  "endpoint": "https://www.codebuddy.cn/v1/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "WORKBUDDY_ACCOUNT"
+  },
+  "model_map": [
+    "workbuddy-default"
+  ]
+}

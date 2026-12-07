@@ -1,0 +1,17 @@
+{
+  "id": "kimi-oauth",
+  "name": "Kimi Code (OAuth)",
+  "type": "completion",
+  "endpoint": "https://api.kimi.com/coding/v1/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "KIMI_OAUTH_ACCESS_TOKEN"
+  },
+  "model_map": [
+    "k3",
+    "k3-256k",
+    "kimi-for-coding",
+    "kimi-for-coding-highspeed"
+  ]
+}

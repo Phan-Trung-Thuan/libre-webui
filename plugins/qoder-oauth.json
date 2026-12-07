@@ -1,0 +1,14 @@
+{
+  "id": "qoder-oauth",
+  "name": "Qoder (OAuth)",
+  "type": "completion",
+  "endpoint": "https://api.qoder.com/v1/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "QODER_OAUTH_ACCOUNT"
+  },
+  "model_map": [
+    "qoder-default"
+  ]
+}

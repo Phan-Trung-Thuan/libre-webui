@@ -26,21 +26,35 @@ export const BUNDLED_PLUGIN_DEFINITION_FINGERPRINTS: Readonly<
   Record<string, string>
 > = Object.freeze({
   anthropic: '22dd38869e2a3fc71bc906a9cef5055ee45458c1f948ac54e4fe3e8f0df10bb2',
+  'antigravity-oauth':
+    'e270d16f1071814f6492489173cb514e36f0e693fa22593167e5f380549a5224',
   baseten: 'd0486c8c44a5f2ca7bdb5407869f411fe3ca7ba0ee2b2a30d1cd5f96a18cfc35',
   bedrock: '3cfcf2c3728f621b4b9f22ecb8f6d30cb4aec2164302a3fb65268bdc2f6eca64',
+  'claude-oauth':
+    '25a366003dede084afd732631f0d2a5ca3a7d1a410d05c78a97754fed0c6a168',
+  'codebuddy-oauth':
+    'e651bdb6a892e167498cb23456dc9c9c783f1a86e0bd4995e9b73ce8e50b2fbb',
   'codex-oauth':
     '4459af83bbf53e469323fd31ae0c62149436f4db915a79612ea9ece582bba83a',
   comfyui: 'eaefe81897b58bffdf92bae8f0d0b675a062af276d5379e43147d6a0adaf0f47',
+  'deepseek-oauth':
+    '8aa913f0b12bdeae35a7d7e1aabfdc3d30de45498d502d3d23ad23e48781c159',
   deepseek: '32cc8662939e304869f9e02ef3b7c8ced6ffe14c333bea9230bfabe2f2350181',
   elevenlabs:
     'de6afcbd123600f484a078227618b5c9687bc56f6e2637b57514349fbcea63d6',
+  'gemini-oauth':
+    'ee5cf915ffecd70d3ed7e6832681f9e7c7f98ada6517e246782812d2a9284da3',
   gemini: '0e603268e7cce086b0c8ef6880ad3c2f01eb15f0fff27ead2aa81c65c6de66e3',
+  'github-copilot':
+    '5468d56be22f25a9f1ed04b44deee2e9917b51c1f428dca8c2382ea6eaf67f9a',
   github: '482f22da003d73fe0d6684572dc2d959b46d7f8dbecf0f92205c2b4ef2f03817',
   groq: 'd03908e9caddae5ad838de9967fdc0b5dfb249d13f24391af1c9822fcf28e823',
   huggingface:
     'be7e0840746816d6adaf6638a36d1339b7a557f7a2b0994c1574782977578a24',
   'kimi-code':
     '0b861caf086e5fdeeb029b6053447e673f2f8e121246d79b8102b157c109b557',
+  'kimi-oauth':
+    '4be3a4cc3b32e09b9fc5db9f89e3ad385b25ad20678abf2608f1d986af281cb3',
   'kyutai-tts-1.6b':
     'd280ba89d43d23c1554c524cbccf4da4a40f9be5672d3e925c87484719d56d2f',
   'kyutai-tts':
@@ -58,8 +72,14 @@ export const BUNDLED_PLUGIN_DEFINITION_FINGERPRINTS: Readonly<
   openai: '787c224c9026a7763f2a95fb55d3ba57c3a063acca9ab27ea446b84b82b415bf',
   openrouter:
     'ad54eb5ebe576cd861d120d18a5d64c14d1097deaee1a13a2ebd1ec1d461fb23',
+  'qoder-oauth':
+    '0a73b26a2af18cb096b0405960289e72a7b36a85f022fb077ac545e342f4df90',
   'qwen-tts':
     '3a663efb46a9a228a78f850996b8006e886a67c32b52d0e31627586f856a9ba9',
+  'workbuddy-account':
+    'ab0073664149c4b8fa31c8c19b2e4a46e80ad929703b29075b73756f4c3fbf92',
+  'xai-oauth':
+    '1c276013352066e588943b023d6c26fd9c8ec5ff09f2d8fc69809e0a29e653a7',
 });
 
 const RUNTIME_DEFINITION_FIELDS = new Set([

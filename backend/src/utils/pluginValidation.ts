@@ -17,6 +17,12 @@
 
 import type { Plugin, PluginApiMode } from '../types/index.js';
 import codexOAuthService from '../services/codexOAuthService.js';
+import {
+  buildKimiDeviceHeaders,
+  COPILOT_INTEGRATION_HEADERS,
+  GITHUB_COPILOT_PLUGIN_ID,
+  KIMI_OAUTH_PLUGIN_ID,
+} from '../services/oauthProviderAdapters.js';
 import { applyBedrockRegion, isBedrockPlugin } from './bedrockMantle.js';
 import { createLogger } from './logger.js';
 
@@ -434,7 +440,12 @@ export function applyModelEndpointTemplate(
 export function buildPluginAuthHeaders(
   plugin: Plugin,
   apiKey?: string | null,
-  endpoint?: string
+  endpoint?: string,
+  options?: {
+    chatgptAccountId?: string | null;
+    useCliFallback?: boolean;
+    deviceId?: string | null;
+  }
 ): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -447,7 +458,10 @@ export function buildPluginAuthHeaders(
   }
 
   if (endpoint) {
-    Object.assign(headers, buildPluginAttributionHeaders(plugin, endpoint));
+    Object.assign(
+      headers,
+      buildPluginAttributionHeaders(plugin, endpoint, options)
+    );
   }
 
   return headers;
@@ -455,7 +469,12 @@ export function buildPluginAuthHeaders(
 
 export function buildPluginAttributionHeaders(
   plugin: Pick<Plugin, 'id'>,
-  endpoint: string
+  endpoint: string,
+  options?: {
+    chatgptAccountId?: string | null;
+    useCliFallback?: boolean;
+    deviceId?: string | null;
+  }
 ): Record<string, string> {
   if (plugin.id === 'codex-oauth') {
     try {
@@ -466,11 +485,25 @@ export function buildPluginAttributionHeaders(
     } catch {
       return {};
     }
-    const accountId = codexOAuthService.getCachedAccountId();
+    const accountId =
+      options?.chatgptAccountId ??
+      (options?.useCliFallback !== false
+        ? codexOAuthService.getCachedAccountId()
+        : undefined);
     return {
       ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
       'OpenAI-Beta': 'responses=experimental',
     };
+  }
+
+  if (plugin.id === GITHUB_COPILOT_PLUGIN_ID) {
+    return { ...COPILOT_INTEGRATION_HEADERS };
+  }
+
+  if (plugin.id === KIMI_OAUTH_PLUGIN_ID) {
+    return buildKimiDeviceHeaders(
+      options?.deviceId || 'libre-webui-kimi-client'
+    );
   }
 
   if (plugin.id !== 'openrouter') return {};
@@ -498,7 +531,8 @@ export function pluginRequiresApiKey(plugin: Pick<Plugin, 'auth'>): boolean {
 export function buildPluginModelDiscoveryHeaders(
   plugin: Plugin,
   apiKey?: string | null,
-  endpoint?: string
+  endpoint?: string,
+  options?: { deviceId?: string | null }
 ): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -515,7 +549,10 @@ export function buildPluginModelDiscoveryHeaders(
   }
 
   if (endpoint) {
-    Object.assign(headers, buildPluginAttributionHeaders(plugin, endpoint));
+    Object.assign(
+      headers,
+      buildPluginAttributionHeaders(plugin, endpoint, options)
+    );
   }
 
   return headers;

@@ -1,0 +1,15 @@
+{
+  "id": "deepseek-oauth",
+  "name": "DeepSeek (OAuth)",
+  "type": "completion",
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "DEEPSEEK_OAUTH_ACCOUNT"
+  },
+  "model_map": [
+    "deepseek-chat",
+    "deepseek-reasoner"
+  ]
+}

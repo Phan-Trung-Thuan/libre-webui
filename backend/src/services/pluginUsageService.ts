@@ -46,6 +46,7 @@ export interface PluginUsageEventInput {
   pluginName: string;
   capability: PluginUsageCapability;
   model: string;
+  accountId?: string;
   status: PluginUsageStatus;
   durationMs: number;
   tokens?: ProviderTokenUsage;
@@ -214,6 +215,7 @@ class PluginUsageService {
           plugin_name: input.pluginName,
           capability: input.capability,
           model: input.model,
+          account_id: input.accountId ?? null,
           status: input.status,
           prompt_tokens: tokens?.promptTokens ?? null,
           completion_tokens: tokens?.completionTokens ?? null,

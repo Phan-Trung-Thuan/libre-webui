@@ -1,0 +1,18 @@
+{
+  "id": "claude-oauth",
+  "name": "Claude (Claude Code)",
+  "type": "completion",
+  "endpoint": "https://api.anthropic.com/v1/messages",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "CLAUDE_OAUTH_ACCOUNT"
+  },
+  "model_map": [
+    "claude-opus-4-6",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5-20251001",
+    "claude-sonnet-4-5-20250929",
+    "claude-opus-4-1-20250805"
+  ]
+}
