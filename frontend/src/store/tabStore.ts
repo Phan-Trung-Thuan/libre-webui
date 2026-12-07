@@ -29,6 +29,7 @@ export interface AppTab {
 export const HOME_TAB: AppTab = { id: 'home', kind: 'home', path: '/' };
 
 const PAGE_TAB_PATHS = [
+  '/setup-assistant',
   '/calendar',
   '/automations',
   '/channels',

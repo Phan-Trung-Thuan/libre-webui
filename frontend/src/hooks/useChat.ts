@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useChatStore } from '@/store/chatStore';
 import { useAppStore } from '@/store/appStore';
 import {
+  ChatDocumentAttachment,
   ChatSession,
   ChatToolApprovalRequest,
   ChatToolCall,
@@ -139,6 +140,7 @@ export const useChat = (sessionId: string) => {
 
   // Buffer for streaming content to reduce state updates
   const streamingContentRef = useRef<string>('');
+  const documentDraftIdRef = useRef<string | null>(null);
   const streamingThinkingRef = useRef<string>('');
 
   // Store update batching with debounced timer approach
@@ -181,6 +183,11 @@ export const useChat = (sessionId: string) => {
   );
 
   const resetVisibleStreamingMessage = useCallback(() => {
+    const preview = useAppStore.getState();
+    if (preview.documentPreviewTarget?.fileId === documentDraftIdRef.current) {
+      preview.closeDocumentPreview();
+    }
+    documentDraftIdRef.current = null;
     cancelQueuedStreamingFrame();
     pendingStreamingContentRef.current = '';
     pendingStreamingThinkingRef.current = '';
@@ -412,6 +419,7 @@ export const useChat = (sessionId: string) => {
         thinkingTotal?: string;
         done: boolean;
         messageId?: string;
+        documentFilename?: string;
       };
 
       // Use messageId from backend if provided, otherwise fall back to current streaming ID
@@ -448,8 +456,25 @@ export const useChat = (sessionId: string) => {
           streamingContentRef.current,
           streamingThinkingRef.current
         );
+        const isDocument = typeof chunkData.documentFilename === 'string';
+        if (isDocument && messageId === streamingMessageIdRef.current) {
+          const draftId = `draft:${messageId}`;
+          const preview = useAppStore.getState();
+          if (documentDraftIdRef.current !== draftId) {
+            documentDraftIdRef.current = draftId;
+            preview.openDocumentPreview(
+              { fileId: draftId, filename: chunkData.documentFilename },
+              streamingContentRef.current
+            );
+          } else {
+            preview.updateDocumentPreviewDraft(
+              draftId,
+              streamingContentRef.current
+            );
+          }
+        }
         publishStreamingMessage(
-          streamingContentRef.current,
+          isDocument ? '' : streamingContentRef.current,
           chunkData.done,
           streamingThinkingRef.current
         );
@@ -461,7 +486,11 @@ export const useChat = (sessionId: string) => {
 
         storeUpdateTimer.current = setTimeout(
           () => {
-            updateMessage(sessionId, messageId, streamingContentRef.current);
+            updateMessage(
+              sessionId,
+              messageId,
+              isDocument ? '' : streamingContentRef.current
+            );
             lastStoreUpdate.current = Date.now();
           },
           chunkData.done ? 0 : 200
@@ -627,6 +656,11 @@ export const useChat = (sessionId: string) => {
       // Only a reply this client was streaming is news. Settled history and
       // other sessions never pass through here, so this fires once per reply.
       const announceCompletion = streamingMessageIdRef.current !== null;
+      const draftId = documentDraftIdRef.current;
+      const preview = useAppStore.getState();
+      const draftWasVisible =
+        preview.documentPreviewOpen &&
+        preview.documentPreviewTarget?.fileId === draftId;
 
       // Clear streaming state immediately for better UX
       setIsStreaming(false);
@@ -639,8 +673,9 @@ export const useChat = (sessionId: string) => {
 
       if (completeData && messageId) {
         // Ensure final update with the complete content
-        const finalContent =
-          streamingContentRef.current || completeData.content;
+        const finalContent = completeData.providerMetadata?.generatedDocument
+          ? completeData.content
+          : streamingContentRef.current || completeData.content;
         const finalThinking =
           streamingThinkingRef.current || completeData.thinking;
 
@@ -669,8 +704,21 @@ export const useChat = (sessionId: string) => {
         // Bring a freshly generated artifact forward. Only the turn that just
         // finished passes through here, so historical messages never trigger
         // this on session load.
-        const { preferences, openArtifactPanel } = useAppStore.getState();
-        if (preferences.autoOpenArtifactPanel !== false) {
+        const { preferences, openArtifactPanel, openDocumentPreview } =
+          useAppStore.getState();
+        const attachments = completeData.providerMetadata?.attachments;
+        const document = Array.isArray(attachments)
+          ? (attachments as ChatDocumentAttachment[]).find(
+              item => item?.id && item?.filename
+            )
+          : undefined;
+        if (document && announceCompletion && (!draftId || draftWasVisible)) {
+          openDocumentPreview({
+            fileId: document.id,
+            sourceKind: 'document',
+            filename: document.filename,
+          });
+        } else if (preferences.autoOpenArtifactPanel !== false) {
           const { artifacts } = parseArtifacts(
             parseThinkingContent(finalContent).content
           );
@@ -795,7 +843,8 @@ export const useChat = (sessionId: string) => {
         model: string;
         providerType?: string | null;
         providerId?: string | null;
-      }>
+      }>,
+      explicitAttachments?: ChatDocumentAttachment[]
     ) => {
       // Allow sending if there's content OR if there are images
       if (!sessionId || (!content.trim() && (!images || images.length === 0)))
@@ -836,6 +885,14 @@ export const useChat = (sessionId: string) => {
           !hasExistingUserMessages &&
           isDefaultSessionTitle(session?.title);
 
+        const draftAttachments = useChatStore
+          .getState()
+          .consumeDraftDocuments(sessionId);
+        const turnAttachments =
+          explicitAttachments && explicitAttachments.length > 0
+            ? explicitAttachments
+            : draftAttachments;
+
         const userMessageId = generateId();
         // Add user message immediately
         addMessage(sessionId, {
@@ -843,6 +900,9 @@ export const useChat = (sessionId: string) => {
           role: 'user',
           content: content.trim(),
           images: images, // Store images in the message if provided
+          ...(turnAttachments.length > 0
+            ? { providerMetadata: { attachments: turnAttachments } }
+            : {}),
         });
 
         // Create placeholder for assistant message
@@ -898,6 +958,9 @@ export const useChat = (sessionId: string) => {
             sessionId,
             message: content.trim(),
             images,
+            ...(turnAttachments.length > 0
+              ? { attachments: turnAttachments }
+              : {}),
             userMessageId,
             assistantMessageId,
             options: {
@@ -909,6 +972,16 @@ export const useChat = (sessionId: string) => {
             ...(tools === true && toolSelection ? { toolSelection } : {}),
             signal: abort.signal,
           });
+          const queuedSession = useChatStore
+            .getState()
+            .sessions.find(session => session.id === sessionId);
+          if (
+            queued.title &&
+            !isDefaultSessionTitle(queued.title) &&
+            isDefaultSessionTitle(queuedSession?.title)
+          ) {
+            applySessionTitle(sessionId, queued.title, queued.updatedAt);
+          }
           const disposition = await acceptDurableGenerationJob(
             reservation,
             queued
@@ -1117,6 +1190,7 @@ export const useChat = (sessionId: string) => {
       sessionId,
       addMessage,
       updateMessage,
+      applySessionTitle,
       setIsGenerating,
       resetVisibleStreamingMessage,
       maybeGenerateTitle,

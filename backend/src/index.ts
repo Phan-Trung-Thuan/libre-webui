@@ -70,7 +70,9 @@ import chatRoutes from './routes/chat.js';
 import agentCliRoutes from './routes/agentCli.js';
 import preferencesRoutes from './routes/preferences.js';
 import pluginRoutes from './routes/plugins.js';
+import providerAccountsRoutes from './routes/providerAccounts.js';
 import documentRoutes from './routes/documents.js';
+import documentReviewRoutes from './routes/documentReview.js';
 import notesRoutes from './routes/notes.js';
 import calendarRoutes from './routes/calendar.js';
 import automationsRoutes from './routes/automations.js';
@@ -142,6 +144,11 @@ import {
 } from './platform/events/index.js';
 import workEventService from './services/workEventService.js';
 import automationSchedulerService from './services/automationSchedulerService.js';
+import codexInteractiveOAuthService from './services/codexInteractiveOAuthService.js';
+import { deepseekOAuthService } from './services/ccSwitchHttpAdapters.js';
+import cliOAuthService from './services/cliOAuthService.js';
+import deviceOAuthService from './services/deviceOAuthService.js';
+import providerAccountAutoSyncService from './services/providerAccountAutoSyncService.js';
 import {
   closePlatformStorageRuntime,
   initializePlatformStorageRuntime,
@@ -491,6 +498,19 @@ const documentsRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Rate limiter for the /api/document-review route (preview/zoom/threads)
+const documentReviewRateLimiter = rateLimit({
+  keyPrefix: 'api-document-review',
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 600,
+  message: {
+    success: false,
+    error: 'Too many requests from this IP, please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Rate limiter for the /api/auth route (general limit, specific limits applied within route)
 const authRateLimiter = rateLimit({
   keyPrefix: 'api-auth',
@@ -627,8 +647,14 @@ app.use(
   pluginRouteRateLimiter,
   pluginRoutes
 );
+app.use('/api/provider-accounts', providerAccountsRoutes);
 app.use('/api/embeddings', embeddingsRoutes);
 app.use('/api/documents', documentsRateLimiter, documentRoutes);
+app.use(
+  '/api/document-review',
+  documentReviewRateLimiter,
+  documentReviewRoutes
+);
 app.use('/api/notes', documentsRateLimiter, notesRoutes);
 app.use('/api/calendar', documentsRateLimiter, calendarRoutes);
 app.use('/api/automations', documentsRateLimiter, automationsRoutes);
@@ -793,6 +819,7 @@ workEventService.initializeDurableGateway(durableEventGateway);
 // Fire due automations and settle their runs; the coordinator lease inside
 // the tick keeps this single-writer across replicas.
 automationSchedulerService.start();
+providerAccountAutoSyncService.start();
 // Revoking an auth session also silences the push subscriptions it created.
 registerPushSessionCleanup();
 healthService.registerDependencyCheck({
@@ -946,6 +973,11 @@ const shutdown = async (signal: 'SIGTERM' | 'SIGINT'): Promise<void> => {
   shutdownStarted = true;
   logger.info(`${signal} signal received: shutting down`);
   automationSchedulerService.stop();
+  providerAccountAutoSyncService.stop();
+  codexInteractiveOAuthService.shutdown();
+  deviceOAuthService.shutdown();
+  cliOAuthService.shutdown();
+  deepseekOAuthService.shutdown();
   const httpClosed = new Promise<void>(resolve => {
     server.close(() => {
       logger.info('HTTP server closed');

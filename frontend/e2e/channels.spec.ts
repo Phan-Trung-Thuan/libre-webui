@@ -227,11 +227,35 @@ test('channels list, timeline, threads, and composer work end to end', async ({
   await expect(thread).toContainText('Confirmed on my side too');
 
   // Posting from the composer appends to the timeline.
+  const ask = page.getByRole('button', {
+    name: 'Ask a model with this message',
+  });
+  const nextPost = () =>
+    page.waitForRequest(
+      request =>
+        request.method() === 'POST' &&
+        /\/api\/channels\/chan-1\/messages$/.test(request.url())
+    );
+  await expect(page.getByTestId('channel-mention-model')).toHaveValue(
+    'libre:auto'
+  );
+  await expect(ask).toHaveAttribute('aria-pressed', 'false');
+  const normalPost = nextPost();
   await page.getByTestId('channel-composer').fill('Shipping the docs next');
   await page.getByTestId('channel-send').click();
+  expect((await normalPost).postDataJSON()).not.toHaveProperty('mentionModel');
   await expect(
     page.getByTestId('channel-timeline').getByTestId('channel-message').last()
   ).toContainText('Shipping the docs next');
+
+  await ask.click();
+  const autoPost = nextPost();
+  await page.getByTestId('channel-composer').fill('Summarize the channel');
+  await page.getByTestId('channel-send').click();
+  expect((await autoPost).postDataJSON()).toHaveProperty(
+    'mentionModel',
+    'libre:auto'
+  );
 
   // Members panel lists both members with the owner role marked.
   await page.getByTestId('channel-members-toggle').click();

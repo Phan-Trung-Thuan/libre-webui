@@ -32,14 +32,14 @@ import {
   Ghost,
   GitFork,
   Globe,
-  SlidersHorizontal,
+  UploadCloud,
 } from 'lucide-react';
 import { ChatMessages } from '@/components/ChatMessages';
 import { ChatInput } from '@/components/ChatInput';
+import { ComposerDocumentCards } from '@/components/ComposerDocumentCards';
+import { uploadChatDroppedFiles } from '@/utils/chatDocumentDrop';
 import { VoiceModeOverlay } from '@/components/VoiceModeOverlay';
-import { ChatControlsPanel } from '@/components/ChatControlsPanel';
 import { ConnectModels } from '@/components/ConnectModels';
-import { ChatSourcesPanel } from '@/components/ChatSourcesPanel';
 import { CodeAwareTextarea } from '@/components/CodeAwareTextarea';
 import {
   ComposerSuggestions,
@@ -85,6 +85,7 @@ import {
   chatModelSelectionKeyForModels,
   findChatModelForSelection,
   isChatModelSelectionAvailable,
+  withAutoChatModel,
   withUnavailableChatModel,
 } from '@/utils/chatModelSelection';
 import { DecisionQuestionsBar } from '@/components/decisions/DecisionQuestionsBar';
@@ -229,7 +230,8 @@ export const ChatPage: React.FC = () => {
     [selectedModel, selectedProviderId, selectedProviderType]
   );
   const welcomeModels = useMemo(
-    () => withUnavailableChatModel(models, selectedModelState),
+    () =>
+      withUnavailableChatModel(withAutoChatModel(models), selectedModelState),
     [models, selectedModelState]
   );
   // Decision models answer typed questions; see the same rule in ChatInput.
@@ -258,7 +260,8 @@ export const ChatPage: React.FC = () => {
     sessionId: string;
     suggestions: string[];
   } | null>(null);
-  const [controlsOpen, setControlsOpen] = useState(false);
+  const chatDragDepthRef = useRef(0);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const followUpsEnabled = useAppStore(
     state => state.preferences.showFollowUpSuggestions !== false
   );
@@ -436,6 +439,11 @@ export const ChatPage: React.FC = () => {
     try {
       const response = await documentsApi.uploadDocument(file);
       if (response.success) {
+        if (response.data) {
+          useChatStore
+            .getState()
+            .addDraftDocument('__welcome__', response.data);
+        }
         toast.success(t('chat.input.menu.documentAttached'));
         window.dispatchEvent(new Event('libre:documents-updated'));
       } else {
@@ -639,6 +647,12 @@ export const ChatPage: React.FC = () => {
           const pendingMessage = JSON.parse(pendingMessageStr) as {
             content: string;
             images?: string[];
+            attachments?: Array<{
+              id: string;
+              filename: string;
+              fileType: string;
+              size?: number;
+            }>;
             webSearch?: boolean;
             tools?: boolean;
             toolSelection?: { builtinTools?: string[]; serverIds?: string[] };
@@ -651,7 +665,9 @@ export const ChatPage: React.FC = () => {
               undefined,
               pendingMessage.webSearch === true,
               pendingMessage.tools === true,
-              pendingMessage.toolSelection
+              pendingMessage.toolSelection,
+              undefined,
+              pendingMessage.attachments
             );
           }, 100);
         } catch (e) {
@@ -686,11 +702,24 @@ export const ChatPage: React.FC = () => {
 
     triggerHapticFeedback('impact');
 
+    const draftWelcomeDocs =
+      useChatStore.getState().draftDocumentsBySession['__welcome__'] ?? [];
+    const pendingAttachments =
+      draftWelcomeDocs.length > 0
+        ? draftWelcomeDocs.map(doc => ({
+            id: doc.id,
+            filename: doc.filename,
+            fileType: doc.fileType,
+            size: doc.size,
+          }))
+        : undefined;
+
     // Store the pending message in sessionStorage before creating session
     // This allows the new session page to pick it up and send it
     const pendingMessage = {
       content: welcomeMessage.trim(),
       images: welcomeImages.length > 0 ? welcomeImages : undefined,
+      ...(pendingAttachments ? { attachments: pendingAttachments } : {}),
       webSearch:
         welcomeWebSearchAllowed && welcomeWebSearch && !welcomeIsDecisionModel
           ? true
@@ -739,6 +768,7 @@ export const ChatPage: React.FC = () => {
       }
       return;
     }
+    useChatStore.getState().consumeDraftDocuments('__welcome__');
     // Carry the settings chosen before the session existed onto it.
     await applyDraftSessionSettings(newSession);
     navigate(`/c/${newSession.id}`, { replace: true });
@@ -881,27 +911,93 @@ export const ChatPage: React.FC = () => {
     [currentSessionIdForFork, navigate, t]
   );
 
+  const handleWindowDragEnter = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      chatDragDepthRef.current += 1;
+      setIsDraggingFiles(true);
+    },
+    []
+  );
+
+  const handleWindowDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    },
+    []
+  );
+
+  const handleWindowDragLeave = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      chatDragDepthRef.current = Math.max(0, chatDragDepthRef.current - 1);
+      if (chatDragDepthRef.current === 0) {
+        setIsDraggingFiles(false);
+      }
+    },
+    []
+  );
+
+  const handleWindowDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      chatDragDepthRef.current = 0;
+      setIsDraggingFiles(false);
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      void uploadChatDroppedFiles(e.dataTransfer.files, currentSession?.id, t);
+    },
+    [currentSession?.id, t]
+  );
+
+  // Reset the window-level drag overlay in capture phase so nested drop
+  // targets calling stopPropagation() (e.g. ChatInput) or cancelled drags never
+  // leave the overlay stuck on screen.
+  useEffect(() => {
+    const resetDragState = () => {
+      chatDragDepthRef.current = 0;
+      setIsDraggingFiles(false);
+    };
+    window.addEventListener('drop', resetDragState, { capture: true });
+    window.addEventListener('dragend', resetDragState, { capture: true });
+    window.addEventListener('blur', resetDragState);
+    return () => {
+      window.removeEventListener('drop', resetDragState, { capture: true });
+      window.removeEventListener('dragend', resetDragState, { capture: true });
+      window.removeEventListener('blur', resetDragState);
+    };
+  }, []);
+
   if (!currentSession) {
     const hasAdvancedFeatures = welcomeImages.length > 0;
 
     return (
-      <div className='flex h-full min-h-0 flex-1'>
-        <div className='relative h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-20 sm:px-8 sm:py-24'>
-          {/* Chat controls, on the outer side of the private mode button */}
-          <button
-            onClick={() => setControlsOpen(open => !open)}
-            className={cn(
-              'absolute inset-e-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.07] bg-surface/65 text-gray-500 backdrop-blur-md transition-colors duration-150 hover:bg-surface-raised hover:text-gray-950 dark:border-white/8 dark:bg-dark-200/65 dark:text-dark-600 dark:hover:bg-dark-200 dark:hover:text-dark-950 sm:inset-e-6 sm:top-6',
-              controlsOpen && 'text-primary-600 dark:text-primary-400'
-            )}
-            type='button'
-            title={t('chat.controls.title')}
-            aria-label={t('chat.controls.title')}
-            aria-expanded={controlsOpen}
+      <div
+        onDragEnter={handleWindowDragEnter}
+        onDragOver={handleWindowDragOver}
+        onDragLeave={handleWindowDragLeave}
+        onDrop={handleWindowDrop}
+        className='relative flex h-full min-h-0 flex-1'
+      >
+        {isDraggingFiles && (
+          <div
+            data-testid='chat-drop-overlay'
+            className='pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-6 backdrop-blur-xs'
           >
-            <SlidersHorizontal className='h-4 w-4' />
-          </button>
-
+            <div className='flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-primary-500 bg-surface px-10 py-8 shadow-xl'>
+              <UploadCloud className='h-10 w-10 text-primary-500' />
+              <p className='text-sm font-medium text-ink'>
+                {t('chat.input.dropFiles', {
+                  defaultValue: 'Drop files anywhere to attach',
+                })}
+              </p>
+            </div>
+          </div>
+        )}
+        <div className='relative h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-20 sm:px-8 sm:py-24'>
           {/* Private Mode Button - Top Right Corner */}
           <button
             onClick={() => startPrivateSession()}
@@ -909,7 +1005,7 @@ export const ChatPage: React.FC = () => {
               (!selectedModel && models.length === 0) ||
               (Boolean(selectedModel) && !selectedModelAvailable)
             }
-            className='absolute inset-e-15 top-4 z-10 flex items-center gap-2 rounded-full border border-black/[0.07] bg-surface/65 px-3 py-2 text-xs font-medium text-gray-500 backdrop-blur-md transition-colors duration-150 hover:bg-surface-raised hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/8 dark:bg-dark-200/65 dark:text-dark-600 dark:hover:bg-dark-200 dark:hover:text-dark-950 sm:inset-e-17 sm:top-6'
+            className='absolute inset-e-4 top-4 z-10 flex items-center gap-2 rounded-full border border-black/[0.07] bg-surface/65 px-3 py-2 text-xs font-medium text-gray-500 backdrop-blur-md transition-colors duration-150 hover:bg-surface-raised hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/8 dark:bg-dark-200/65 dark:text-dark-600 dark:hover:bg-dark-200 dark:hover:text-dark-950 sm:inset-e-6 sm:top-6'
             title={t('chat.session.privateTooltip')}
           >
             <Ghost className='h-3.5 w-3.5' />
@@ -990,9 +1086,13 @@ export const ChatPage: React.FC = () => {
                     }
                   />
                 )}
-                {/* Floating composer card: text row on top, controls below. */}
+                {/* Floating composer card: attachments, text row, controls below. */}
                 <form onSubmit={handleWelcomeSubmit}>
-                  <div data-composer-box='' className={composerSurfaceClass}>
+                  <div
+                    data-composer-box=''
+                    className={cn(composerSurfaceClass, '@container')}
+                  >
+                    <ComposerDocumentCards />
                     <ComposerSuggestions
                       ref={welcomeSuggestionsRef}
                       message={welcomeMessage}
@@ -1016,7 +1116,7 @@ export const ChatPage: React.FC = () => {
                     />
 
                     {/* Controls row */}
-                    <div className='flex items-center gap-1.5'>
+                    <div className='flex flex-wrap items-center gap-1.5'>
                       <Button
                         type='button'
                         variant='ghost'
@@ -1092,43 +1192,45 @@ export const ChatPage: React.FC = () => {
                         />
                       )}
 
-                      <div className='min-w-0 flex-1' />
-
-                      {/* Model selector pill */}
-                      <div className='hidden sm:block'>
-                        <ModelSelector
-                          models={welcomeModels}
-                          selectedModel={selectedModelKey}
-                          onModelChange={handleModelChange}
-                          getModelValue={chatModelOptionKey}
-                          className='min-w-[140px] max-w-[210px]'
-                          compact
-                          showImageGen={showImageGeneration}
-                        />
-                      </div>
-
-                      {/* Send uses the shared neutral primary treatment. */}
-                      <Button
-                        type='submit'
-                        variant='primary'
-                        size='sm'
-                        disabled={
-                          !welcomeMessage.trim() ||
-                          !selectedModel ||
-                          !selectedModelAvailable
-                        }
-                        className={composerSendButtonClass}
-                        title={t('chat.input.sendMessage')}
-                        aria-label={t('chat.input.sendMessage')}
+                      <div
+                        data-testid='composer-model-send'
+                        className='ms-auto flex min-w-0 items-center justify-end gap-1.5 sm:flex-[1_1_11rem] sm:@[30rem]:w-56 sm:@[30rem]:flex-none'
                       >
-                        <ArrowUp className='h-4 w-4' />
-                      </Button>
+                        {/* Model selector pill */}
+                        <div className='hidden min-w-0 flex-1 sm:block'>
+                          <ModelSelector
+                            models={welcomeModels}
+                            selectedModel={selectedModelKey}
+                            onModelChange={handleModelChange}
+                            getModelValue={chatModelOptionKey}
+                            className='w-full'
+                            compact
+                            showImageGen={showImageGeneration}
+                          />
+                        </div>
+
+                        {/* Send uses the shared neutral primary treatment. */}
+                        <Button
+                          type='submit'
+                          variant='primary'
+                          size='sm'
+                          disabled={
+                            !welcomeMessage.trim() ||
+                            !selectedModel ||
+                            !selectedModelAvailable
+                          }
+                          className={composerSendButtonClass}
+                          title={t('chat.input.sendMessage')}
+                          aria-label={t('chat.input.sendMessage')}
+                        >
+                          <ArrowUp className='h-4 w-4' />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </form>
 
-                {/* Mobile model selector */}
-                <div className='sm:hidden mt-4'>
+                <div className='mt-4 sm:hidden'>
                   <ModelSelector
                     models={welcomeModels}
                     selectedModel={selectedModelKey}
@@ -1158,18 +1260,33 @@ export const ChatPage: React.FC = () => {
             )}
           </div>
         </div>
-
-        <ChatControlsPanel
-          draftModel={selectedModel}
-          open={controlsOpen}
-          onClose={() => setControlsOpen(false)}
-        />
       </div>
     );
   }
 
   return (
-    <div className='relative flex h-full flex-col'>
+    <div
+      onDragEnter={handleWindowDragEnter}
+      onDragOver={handleWindowDragOver}
+      onDragLeave={handleWindowDragLeave}
+      onDrop={handleWindowDrop}
+      className='relative flex h-full flex-col'
+    >
+      {isDraggingFiles && (
+        <div
+          data-testid='chat-drop-overlay'
+          className='pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-canvas/75 p-6 backdrop-blur-xs'
+        >
+          <div className='flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-primary-500 bg-surface px-10 py-8 shadow-xl'>
+            <UploadCloud className='h-10 w-10 text-primary-500' />
+            <p className='text-sm font-medium text-ink'>
+              {t('chat.input.dropFiles', {
+                defaultValue: 'Drop files anywhere to attach',
+              })}
+            </p>
+          </div>
+        </div>
+      )}
       <div className='relative z-10 flex h-full flex-col'>
         {/* One slim header row: private mode or the fork origin at the
             start, chat controls at the end. The persona is shown and changed
@@ -1209,21 +1326,6 @@ export const ChatPage: React.FC = () => {
             </button>
           )}
           <div className='min-w-0 flex-1' />
-          {/* Room for the sources trigger, which sits here below xl. */}
-          <div aria-hidden='true' className='w-9 shrink-0 xl:hidden' />
-          <button
-            onClick={() => setControlsOpen(open => !open)}
-            className={cn(
-              'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/[0.07] bg-surface/65 text-gray-500 backdrop-blur-md transition-colors duration-150 hover:bg-surface-raised hover:text-gray-950 dark:border-white/8 dark:bg-dark-200/65 dark:text-dark-600 dark:hover:bg-dark-200 dark:hover:text-dark-950',
-              controlsOpen && 'text-primary-600 dark:text-primary-400'
-            )}
-            type='button'
-            title={t('chat.controls.title')}
-            aria-label={t('chat.controls.title')}
-            aria-expanded={controlsOpen}
-          >
-            <SlidersHorizontal className='h-3.5 w-3.5' />
-          </button>
         </div>
         <div className='flex min-h-0 flex-1'>
           <div className='relative flex min-w-0 flex-1 flex-col'>
@@ -1272,12 +1374,6 @@ export const ChatPage: React.FC = () => {
               lastAssistantMessage={lastAssistantMessage}
             />
           )}
-          <ChatSourcesPanel session={currentSession} />
-          <ChatControlsPanel
-            session={currentSession}
-            open={controlsOpen}
-            onClose={() => setControlsOpen(false)}
-          />
         </div>
       </div>
     </div>

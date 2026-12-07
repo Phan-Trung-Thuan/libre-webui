@@ -25,6 +25,7 @@
  */
 
 import { getPersistence } from '../persistence/index.js';
+import type { ChatDocumentAttachment } from '../types/index.js';
 import type { EffectiveTool } from '../types/tools.js';
 import { ResourcePolicyError } from '../utils/resourceLimits.js';
 import { ToolEgressError } from '../utils/toolEgress.js';
@@ -168,6 +169,7 @@ export interface ToolExecutionInput {
   signal?: AbortSignal;
   /** The turn's profile bindings, re-applied at execution time. */
   selection?: ToolCatalogSelection;
+  createdAttachments?: ChatDocumentAttachment[];
 }
 
 export interface ToolExecutionResult {
@@ -227,6 +229,9 @@ export async function executeToolCall(
           : {}),
         ...(input.selection?.collectionIds
           ? { collectionIds: input.selection.collectionIds }
+          : {}),
+        ...(input.createdAttachments
+          ? { createdAttachments: input.createdAttachments }
           : {}),
       });
     } else {

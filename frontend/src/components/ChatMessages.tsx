@@ -24,10 +24,6 @@ import React, {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChatMessage } from '@/components/ChatMessage';
-import {
-  ConversationHistoryItem,
-  ConversationHistoryRail,
-} from '@/components/ConversationHistoryRail';
 import { MessageBranch } from '@/components/MessageBranch';
 import {
   ChatMessage as ChatMessageType,
@@ -102,9 +98,6 @@ const preferredScrollBehavior = (): ScrollBehavior =>
     ? 'auto'
     : 'smooth';
 
-const getHistoryReadingOffset = (viewportHeight: number) =>
-  Math.min(120, viewportHeight * 0.28);
-
 export const ChatMessages: React.FC<ChatMessagesProps> = ({
   messages,
   streamingMessage,
@@ -125,18 +118,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
 }) => {
   const { t } = useTranslation();
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined
-  );
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const messagesContentRef = useRef<HTMLDivElement>(null);
-  // Stable map instance (not a ref, so ref callbacks may close over it).
-  const [historyGroupElements] = useState(
-    () => new Map<string, HTMLDivElement>()
-  );
-  const historyFrameRef = useRef<number | null>(null);
-  const activeHistoryIndexRef = useRef(0);
-  const isHistoryNavigatingRef = useRef(false);
   const isUserScrolledUpRef = useRef<boolean>(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
 
@@ -160,16 +142,15 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     }
 
     // Sort messages by their original index, then by branch index
-    const sortedMessages = [...messages].sort((a, b) => {
-      // System messages always come first
-      if (sortsAsSystem(a) && !sortsAsSystem(b)) return -1;
-      if (sortsAsSystem(b) && !sortsAsSystem(a)) return 1;
-      // Then sort by timestamp or branch index
-      if (a.parentId === b.parentId) {
-        return (a.branchIndex || 0) - (b.branchIndex || 0);
-      }
-      return a.timestamp - b.timestamp;
-    });
+    const sortedMessages = messages
+      .filter(message => !sortsAsSystem(message))
+      .sort((a, b) => {
+        // Then sort by timestamp or branch index
+        if (a.parentId === b.parentId) {
+          return (a.branchIndex || 0) - (b.branchIndex || 0);
+        }
+        return a.timestamp - b.timestamp;
+      });
 
     for (const message of sortedMessages) {
       if (processedIds.has(message.id)) continue;
@@ -231,146 +212,13 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     }
 
     // Sort groups to ensure proper conversation order
-    // System messages first, then by the timestamp of the first message in the group
     return groups.sort((a, b) => {
       const aFirstMsg = a.messages[0];
       const bFirstMsg = b.messages[0];
 
-      if (sortsAsSystem(aFirstMsg) && !sortsAsSystem(bFirstMsg)) return -1;
-      if (sortsAsSystem(bFirstMsg) && !sortsAsSystem(aFirstMsg)) return 1;
-
       return aFirstMsg.timestamp - bFirstMsg.timestamp;
     });
   }, [messages]);
-
-  const historyItems = useMemo<ConversationHistoryItem[]>(() => {
-    const items: ConversationHistoryItem[] = [];
-
-    for (let index = 0; index < messageGroups.length; index++) {
-      const group = messageGroups[index];
-      const userMessage = getActiveGroupMessage(group);
-      if (userMessage.role !== 'user') continue;
-
-      let response: string | undefined;
-      for (
-        let nextIndex = index + 1;
-        nextIndex < messageGroups.length;
-        nextIndex++
-      ) {
-        const nextMessage = getActiveGroupMessage(messageGroups[nextIndex]);
-        if (nextMessage.role === 'user') break;
-        if (nextMessage.role !== 'assistant') continue;
-
-        response = nextMessage.content;
-        break;
-      }
-
-      items.push({
-        id: group.id,
-        prompt: userMessage.content,
-        response,
-      });
-    }
-
-    return items;
-  }, [messageGroups]);
-
-  const historyIdsKey = historyItems.map(item => item.id).join('\u001f');
-  const historyIds = useMemo(
-    () => (historyIdsKey ? historyIdsKey.split('\u001f') : []),
-    [historyIdsKey]
-  );
-  const historyIdSet = useMemo(() => new Set(historyIds), [historyIds]);
-  // One stable ref callback per history turn, rebuilt only when the set of
-  // turns changes. An inline arrow would be a new function on every streamed
-  // frame, and React re-runs every changed ref (detach + attach) across the
-  // whole list each time.
-  const historyRefs = useMemo(() => {
-    const refs = new Map<string, (element: HTMLDivElement | null) => void>();
-    for (const id of historyIds) {
-      refs.set(id, element => {
-        if (element) historyGroupElements.set(id, element);
-        else historyGroupElements.delete(id);
-      });
-    }
-    return refs;
-  }, [historyGroupElements, historyIds]);
-  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
-
-  const updateActiveHistory = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container || historyIds.length === 0) {
-      setActiveHistoryId(null);
-      return;
-    }
-
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-    let activeIndex = Math.min(
-      activeHistoryIndexRef.current,
-      historyIds.length - 1
-    );
-
-    if (distanceFromBottom <= 2) {
-      activeIndex = historyIds.length - 1;
-    } else {
-      const readingLine =
-        container.scrollTop + getHistoryReadingOffset(container.clientHeight);
-
-      while (activeIndex < historyIds.length - 1) {
-        const nextAnchor = historyGroupElements.get(
-          historyIds[activeIndex + 1]
-        );
-        if (!nextAnchor || nextAnchor.offsetTop > readingLine) break;
-        activeIndex++;
-      }
-
-      while (activeIndex > 0) {
-        const activeAnchor = historyGroupElements.get(historyIds[activeIndex]);
-        if (!activeAnchor || activeAnchor.offsetTop <= readingLine) break;
-        activeIndex--;
-      }
-    }
-
-    activeHistoryIndexRef.current = activeIndex;
-    const nextActiveId = historyIds[activeIndex];
-    setActiveHistoryId(current =>
-      current === nextActiveId ? current : nextActiveId
-    );
-  }, [historyGroupElements, historyIds]);
-
-  const scheduleHistoryUpdate = useCallback(() => {
-    if (historyFrameRef.current !== null) return;
-
-    historyFrameRef.current = window.requestAnimationFrame(() => {
-      historyFrameRef.current = null;
-      updateActiveHistory();
-    });
-  }, [updateActiveHistory]);
-
-  const finishHistoryNavigation = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-    isHistoryNavigatingRef.current = false;
-    scrollTimeoutRef.current = undefined;
-    if (!container) return;
-
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-    const isAtBottom = distanceFromBottom < 100;
-    isUserScrolledUpRef.current = !isAtBottom;
-    setShowScrollButton(!isAtBottom && messages.length > 0);
-    scheduleHistoryUpdate();
-  }, [messages.length, scheduleHistoryUpdate]);
-
-  const queueHistoryNavigationFinish = useCallback(() => {
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-    scrollTimeoutRef.current = setTimeout(finishHistoryNavigation, 180);
-  }, [finishHistoryNavigation]);
 
   const scrollToBottom = useCallback((force: boolean = false) => {
     // Respect user scroll position unless forced
@@ -392,60 +240,9 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
     const isAtBottom = distanceFromBottom < 100;
 
-    if (isHistoryNavigatingRef.current) {
-      isUserScrolledUpRef.current = true;
-      setShowScrollButton(!isAtBottom && messages.length > 0);
-      scheduleHistoryUpdate();
-      queueHistoryNavigationFinish();
-      return;
-    }
-
     isUserScrolledUpRef.current = !isAtBottom;
     setShowScrollButton(!isAtBottom && messages.length > 0);
-    if (distanceFromBottom <= 2 && historyIds.length > 0) {
-      activeHistoryIndexRef.current = historyIds.length - 1;
-      setActiveHistoryId(historyIds[historyIds.length - 1]);
-    } else {
-      scheduleHistoryUpdate();
-    }
-  }, [
-    historyIds,
-    messages.length,
-    queueHistoryNavigationFinish,
-    scheduleHistoryUpdate,
-  ]);
-
-  const scrollToHistoryItem = useCallback(
-    (id: string) => {
-      const container = scrollContainerRef.current;
-      const anchor = historyGroupElements.get(id);
-      if (!container || !anchor) return;
-
-      const behavior = preferredScrollBehavior();
-      isHistoryNavigatingRef.current = true;
-      isUserScrolledUpRef.current = true;
-      container.scrollTo({
-        top: Math.max(
-          0,
-          anchor.offsetTop - getHistoryReadingOffset(container.clientHeight)
-        ),
-        behavior,
-      });
-      scheduleHistoryUpdate();
-
-      if (behavior === 'auto') {
-        finishHistoryNavigation();
-      } else {
-        queueHistoryNavigationFinish();
-      }
-    },
-    [
-      finishHistoryNavigation,
-      historyGroupElements,
-      queueHistoryNavigationFinish,
-      scheduleHistoryUpdate,
-    ]
-  );
+  }, [messages.length]);
 
   // Only scroll to bottom when a NEW message is added (not on every render)
   const prevMessagesLengthRef = useRef(messages.length);
@@ -475,43 +272,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
       });
     }
   }, [isStreaming, streamingMessage, streamingThinking]);
-
-  useEffect(() => {
-    scheduleHistoryUpdate();
-
-    const content = messagesContentRef.current;
-    const container = scrollContainerRef.current;
-    const observer =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(scheduleHistoryUpdate);
-    if (content) observer?.observe(content);
-    if (container) observer?.observe(container);
-    window.addEventListener('resize', scheduleHistoryUpdate);
-
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', scheduleHistoryUpdate);
-    };
-  }, [historyIdsKey, scheduleHistoryUpdate]);
-
-  useEffect(
-    () => () => {
-      if (historyFrameRef.current !== null) {
-        window.cancelAnimationFrame(historyFrameRef.current);
-        historyFrameRef.current = null;
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-    };
-  }, []);
 
   if (messages.length === 0 && !isStreaming) {
     return (
@@ -546,11 +306,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   }
 
   const handleScrollToBottom = () => {
-    isHistoryNavigatingRef.current = false;
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-      scrollTimeoutRef.current = undefined;
-    }
     isUserScrolledUpRef.current = false;
     messagesEndRef.current?.scrollIntoView({
       behavior: preferredScrollBehavior(),
@@ -567,8 +322,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
         ref={scrollContainerRef}
         data-testid='chat-scroll-viewport'
         aria-busy={isStreaming}
-        data-scroll-fade-top='40'
-        data-scroll-fade-bottom='72'
         onScroll={handleScroll}
         className={cn(
           'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600',
@@ -583,16 +336,12 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           } as React.CSSProperties
         }
       >
-        {/* In wide mode the column reaches both edges, so md:px-12 clears the
-            history rail at the start and keeps the column symmetric. */}
         <div
-          ref={messagesContentRef}
           data-testid='chat-messages-column'
           className='mx-auto w-full min-w-0 max-w-3xl px-4 sm:px-6 md:px-8 wide:max-w-none wide:md:px-12'
         >
           {messageGroups.map((group, groupIndex) => {
             const isLastAssistantGroup = groupIndex === lastAssistantGroupIndex;
-            const isHistoryItem = historyIdSet.has(group.id);
             // Check if any message in this group is being streamed
             const isStreamingThisGroup =
               isStreaming &&
@@ -668,11 +417,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
                 // Off-screen turns skip layout and paint until scrolled into
                 // view; the intrinsic size keeps the scrollbar honest.
                 className='[content-visibility:auto] [contain-intrinsic-size:auto_160px]'
-                ref={historyRefs.get(group.id)}
-                data-testid={
-                  isHistoryItem ? 'conversation-turn-anchor' : undefined
-                }
-                data-history-id={isHistoryItem ? group.id : undefined}
               >
                 {renderedMessage}
               </div>
@@ -708,14 +452,32 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
                     key={suggestion}
                     type='button'
                     onClick={() => onFollowUpSelect(suggestion)}
+                    title={suggestion}
                     dir='auto'
-                    className='flex max-w-full items-start gap-1.5 rounded-2xl border border-line px-3 py-1.5 text-start text-[13px] leading-snug text-ink-muted transition-colors hover:border-line-strong hover:bg-interactive-hover hover:text-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40'
+                    className='flex max-w-full items-start gap-1.5 rounded-2xl border border-line px-3 py-1.5 text-start text-[13px] leading-snug text-ink-muted transition-colors hover:border-line-strong hover:bg-interactive-hover hover:text-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40 sm:max-w-[46ch]'
                   >
                     <CornerDownRight
                       aria-hidden='true'
                       className='mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle rtl:-scale-x-100'
                     />
-                    <span className='min-w-0'>{suggestion}</span>
+                    <span className='min-w-0 truncate'>
+                      {(
+                        suggestion
+                          .replace(
+                            /^(?:bạn có thể|hãy|vui lòng|could you|can you|please)\s+/iu,
+                            ''
+                          )
+                          .replace(
+                            /^(?:(?:bổ sung|đề xuất|thiết kế|mô tả|liệt kê|định dạng lại|gửi mình|cho mình|thêm|xuất)\s+(?:các\s+)?|(?:add|suggest|propose|design|describe|list|export)\s+(?:the\s+)?)/iu,
+                            ''
+                          )
+                          .replace(/\s+(?:cho|for|để)\s+.+$/iu, '') ||
+                        suggestion
+                      )
+                        .split(/\s+/)
+                        .slice(0, 6)
+                        .join(' ')}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -723,12 +485,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           <div ref={messagesEndRef} className='h-4 sm:h-6' />
         </div>
       </div>
-
-      <ConversationHistoryRail
-        items={historyItems}
-        activeId={activeHistoryId}
-        onSelect={scrollToHistoryItem}
-      />
 
       {/* Keep the jump control outside the fading message viewport. */}
       {showScrollButton && (

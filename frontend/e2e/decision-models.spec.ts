@@ -197,6 +197,11 @@ test('the model picker badges decision models and hides them without access', as
   await setup(page, true);
   await page.goto('/c/decision-session');
   const picker = await openPicker(page, 'nimble');
+  await expect(
+    picker.locator(
+      '[data-testid="model-selector-option"][data-model-value="ollama:libre%3Aauto"]'
+    )
+  ).toContainText('Auto routing');
   const nimbleRow = picker.locator(
     '[data-testid="model-selector-option"][data-model-value*="nimble"]'
   );
@@ -228,4 +233,102 @@ test('an account without decision access is not offered decision models', async 
       '[data-testid="model-selector-option"][data-model-value*="nimble"]'
     )
   ).toHaveCount(0);
+  await expect(
+    picker.getByRole('button', { name: 'Providers', exact: true })
+  ).toBeVisible();
+  const providers = picker.getByTestId('model-selector-provider');
+  await expect(
+    picker.locator(
+      '[data-testid="model-selector-provider"][aria-expanded="true"]'
+    )
+  ).toHaveCount(1);
+  const collapsed = providers.filter({ hasText: 'Provider not recorded' });
+  await expect(collapsed).toHaveAttribute('aria-expanded', 'false');
+  await collapsed.click();
+  await expect(collapsed).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    picker.getByTestId('model-selector-provider').filter({ hasText: 'Ollama' })
+  ).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Chat picker keeps Auto outside provider groups and allows all groups to collapse', async ({
+  page,
+}) => {
+  await mockLibreWebUiApi(page, {
+    models: [llama],
+    modelCatalog: {
+      hidden: ['codex-oauth/gpt-5.6-luna'],
+      order: [],
+      starred: [],
+      metadata: {},
+    },
+    plugins: [
+      {
+        id: 'codex-oauth',
+        name: 'Codex (ChatGPT)',
+        type: 'completion',
+        endpoint: 'https://example.test/v1/responses',
+        auth: { header: 'Authorization', key_env: 'CODEX_TOKEN' },
+        model_map: ['gpt-6-luna', 'gpt-5.6-luna'],
+        active: true,
+      },
+    ],
+  });
+  await page.goto('/chat');
+  const picker = await openPicker(page, 'llama3.2');
+  const headers = picker.getByTestId('model-selector-provider');
+  const ollama = headers.filter({ hasText: 'Ollama' });
+  const codex = headers.filter({ hasText: 'Codex (ChatGPT)' });
+  const expanded = picker.locator(
+    '[data-testid="model-selector-provider"][aria-expanded="true"]'
+  );
+  const auto = picker.getByRole('button', {
+    name: 'Auto routing',
+    exact: true,
+  });
+  await expect(ollama.locator('img')).toHaveAttribute(
+    'src',
+    '/provider-logos/ollama.svg'
+  );
+  await expect(codex.locator('img')).toHaveAttribute(
+    'src',
+    '/provider-logos/openai.svg'
+  );
+  await expect(auto).toBeVisible();
+  await expect(
+    picker.getByTestId('model-selector-group').getByRole('button', {
+      name: 'Auto routing',
+      exact: true,
+      includeHidden: true,
+    })
+  ).toHaveCount(0);
+
+  await expect(ollama).toHaveAttribute('aria-expanded', 'true');
+  await ollama.click();
+  await expect(expanded).toHaveCount(0);
+  await expect(auto).toBeVisible();
+  await codex.click();
+  await expect(expanded).toHaveCount(1);
+  await expect(codex).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    picker.locator('[data-model-value="plugin:codex-oauth:gpt-6-luna"] img')
+  ).toHaveAttribute('src', '/provider-logos/openai.svg');
+  await expect(
+    picker.locator('[data-model-value="plugin:codex-oauth:gpt-5.6-luna"]')
+  ).toHaveCount(0);
+  await ollama.click();
+  await expect(codex).toHaveAttribute('aria-expanded', 'false');
+  await expect(expanded).toHaveCount(1);
+  await ollama.click();
+  await expect(expanded).toHaveCount(0);
+  await picker.getByRole('radio', { name: /Codex/ }).click();
+  await expect(codex).toHaveAttribute('aria-expanded', 'true');
+  await codex.click();
+  await expect(expanded).toHaveCount(0);
+  await auto.click();
+  await expect(picker).toBeHidden();
+  const reopened = await openPicker(page, 'Auto routing');
+  await expect(
+    reopened.getByRole('button', { name: 'Auto routing', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true');
 });

@@ -16,6 +16,7 @@
  */
 
 import type { GenerationTarget } from './chatGenerationService.js';
+import type { AutoChatRequirements } from './autoRoutingService.js';
 import type {
   ChatMessage,
   ChatProviderSelection,
@@ -160,7 +161,9 @@ interface ChatGenerationServiceDependency {
     sessionModel: string,
     userId: string,
     options?: GenerationOptions,
-    providerSelection?: ChatProviderSelection
+    providerSelection?: ChatProviderSelection,
+    signal?: AbortSignal,
+    routing?: { autoRequirements?: AutoChatRequirements }
   ): Promise<GenerationTarget>;
   extractPluginAssistantContent(response: PluginResponse): string;
 }
@@ -428,13 +431,19 @@ export class TitleGenerationService {
       model,
       userId,
       TITLE_GENERATION_OPTIONS,
-      providerSelection
+      providerSelection,
+      undefined,
+      {
+        autoRequirements: { query: message, contextCharacters: message.length },
+      }
     );
     if (
       target.providerType === 'agent' ||
       (providerSelection?.providerType === 'plugin' &&
         target.activePlugin?.id !== providerSelection.providerId) ||
-      (providerSelection?.providerType === 'ollama' && target.activePlugin)
+      (providerSelection?.providerType === 'ollama' &&
+        target.activePlugin &&
+        !target.autoRouted)
     ) {
       throw new Error('The selected title provider is unavailable.');
     }

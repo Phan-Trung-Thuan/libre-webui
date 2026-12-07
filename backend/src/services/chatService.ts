@@ -16,6 +16,7 @@
  */
 
 import {
+  ChatDocumentAttachment,
   ChatSession,
   ChatMessage,
   ChatProviderSelection,
@@ -26,6 +27,7 @@ import {
 } from '../types/index.js';
 import storageService from '../storage.js';
 import preferencesService from './preferencesService.js';
+import { buildFallbackTitle } from './titleGenerationService.js';
 import { personaService } from './personaService.js';
 import { memoryService } from './memoryService.js';
 import { mutationEngineService } from './mutationEngineService.js';
@@ -760,6 +762,7 @@ class ChatService {
     assistantMessageId: string;
     message: string;
     images?: string[];
+    attachments?: ChatDocumentAttachment[];
     options?: Record<string, unknown>;
     webSearch?: boolean;
     tools?: boolean;
@@ -775,7 +778,15 @@ class ChatService {
       providerId?: string | null;
     };
     compare?: boolean;
-  }): Promise<{ userMessage: ChatMessage; jobId: string } | undefined> {
+  }): Promise<
+    | {
+        userMessage: ChatMessage;
+        jobId: string;
+        title: string;
+        updatedAt: number;
+      }
+    | undefined
+  > {
     return this.withSessionWriteLease(
       input.sessionId,
       input.userId,
@@ -808,7 +819,12 @@ class ChatService {
               'Chat generation idempotency state is inconsistent'
             );
           }
-          return { userMessage, jobId: existingJob.id };
+          return {
+            userMessage,
+            jobId: existingJob.id,
+            title: session.title,
+            updatedAt: session.updatedAt,
+          };
         }
         if (input.regenerate) {
           const original = session.messages.find(
@@ -834,6 +850,9 @@ class ChatService {
             role: 'user',
             content: input.message,
             images: input.images,
+            ...(input.attachments?.length
+              ? { providerMetadata: { attachments: input.attachments } }
+              : {}),
             timestamp: Date.now(),
           });
           session.messages.push(userMessage);
@@ -845,6 +864,15 @@ class ChatService {
             JSON.stringify(input.images ?? [])
         ) {
           throw new Error('Chat generation idempotency key was reused');
+        }
+        if (!session.title.trim() || session.title === 'New Chat') {
+          const firstPrompt = session.messages
+            .find(message => message.role === 'user' && message.content.trim())
+            ?.content.trim();
+          if (firstPrompt)
+            session.title = buildFallbackTitle(
+              firstPrompt.replace(/\s+/gu, ' ')
+            );
         }
         if (input.modelOverride) {
           const model = input.modelOverride.model?.trim();
@@ -912,6 +940,7 @@ class ChatService {
             candidate => candidate.id === input.userMessageId
           );
           if (
+            committedSession &&
             committedJob?.jobType === CHAT_GENERATE_JOB_TYPE &&
             committedJob.actorUserId === input.userId &&
             committedMessage?.role === 'user' &&
@@ -920,7 +949,12 @@ class ChatService {
               JSON.stringify(input.images ?? [])
           ) {
             this.sessions.delete(input.sessionId);
-            return { userMessage: committedMessage, jobId: committedJob.id };
+            return {
+              userMessage: committedMessage,
+              jobId: committedJob.id,
+              title: committedSession.title,
+              updatedAt: committedSession.updatedAt,
+            };
           }
           await assertHeld();
           await persistAndEnqueue();
@@ -966,7 +1000,12 @@ class ChatService {
             logger.error('Advanced persona processing error:', error)
           );
         }
-        return { userMessage, jobId: job.id };
+        return {
+          userMessage,
+          jobId: job.id,
+          title: session.title,
+          updatedAt: session.updatedAt,
+        };
       }
     );
   }

@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "المزود",
     "agent": "الوكيل",
@@ -42,7 +72,8 @@
     "home": "الرئيسية",
     "more": "أكثر",
     "reasoning": "الاستدلال",
-    "skipToContent": "انتقل إلى المحتوى"
+    "skipToContent": "انتقل إلى المحتوى",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "تم إرفاق صفحة الويب",
         "attachFailed": "تعذر الإرفاق",
         "attachKnowledge": "إرفاق معرفة",
-        "noCollections": "لا توجد مجموعات بعد — أنشئ واحدة في الإعدادات ← المستندات"
+        "noCollections": "لا توجد مجموعات بعد — أنشئ واحدة في الإعدادات ← المستندات",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "إدخال صوتي",
       "voiceStop": "إيقاف الاستماع",
@@ -350,7 +383,8 @@
       "toolsOff": "اسمح للنموذج باستدعاء الأدوات في هذه الرسالة",
       "thinkingOn": "التفكير مفعّل ({{level}})",
       "thinkingOff": "فكّر قبل الإجابة",
-      "thinkingUpdateFailed": "تعذّر تحديث إعداد التفكير"
+      "thinkingUpdateFailed": "تعذّر تحديث إعداد التفكير",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "محادثة جديدة",
@@ -701,7 +735,8 @@
       "sessions": "الجلسات",
       "apiKeys": "مفاتيح API",
       "notifications": "الإشعارات",
-      "ollamaDisabled": "تم تعطيل Ollama من قبل مسؤول"
+      "ollamaDisabled": "تم تعطيل Ollama من قبل مسؤول",
+      "accounts": "الحسابات"
     },
     "appearance": {
       "title": "المظهر",
@@ -924,7 +959,9 @@
         "enterKey": "يرجى إدخال مفتاح API"
       },
       "variables": "Variables",
-      "dismissError": "تجاهل الخطأ"
+      "dismissError": "تجاهل الخطأ",
+      "oauthSeparationHint": "تدير الإضافات مفاتيح API والموفرات المخصصة؛ بينما تُدار حسابات OAuth في قسم الحسابات.",
+      "openAccountsTab": "فتح الحسابات"
     },
     "generation": {
       "title": "خيارات التوليد",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "أرسل لي بريدًا إلكترونيًا عندما يشير إليّ أحدهم في إحدى القنوات.",
       "emailAutomations": "نتائج الأتمتة",
       "emailAutomationsHint": "أرسل لي بريدًا إلكترونيًا بنتيجة كل تشغيل للأتمتة، سواء نجح أو فشل."
+    },
+    "accounts": {
+      "title": "حسابات OAuth",
+      "description": "سجّل الدخول بحسابات اشتراك OAuth الرسمية وبدّل الحساب الافتراضي وتابع الحصص للدردشة.",
+      "apiKeySeparationHint": "تُدار موفرات مفاتيح API (مثل OpenAI API وAnthropic Claude وGemini وDeepSeek) في الإضافات.",
+      "openPluginsTab": "فتح الإضافات",
+      "providersLabel": "موفرو OAuth",
+      "noProviders": "لا توجد موفرات OAuth متاحة.",
+      "cliInstall": {
+        "installButton": "تثبيت {{cli}}",
+        "installingButton": "جارٍ تثبيت {{cli}}...",
+        "installingWithProgress": "جارٍ تثبيت {{cli}} ({{percent}}%)",
+        "installSuccess": "تم تثبيت {{cli}} بنجاح",
+        "installFailed": "فشل تثبيت {{cli}}",
+        "stages": {
+          "starting": "جارٍ التحضير لتثبيت {{cli}}...",
+          "fetching_manifest": "جارٍ التحقق من أحدث إصدار لـ {{cli}}...",
+          "downloading": "جارٍ تنزيل {{cli}}...",
+          "verifying": "جارٍ التحقق من سلامة {{cli}}...",
+          "extracting": "جارٍ استخراج {{cli}}...",
+          "completed": "تم تثبيت {{cli}} بنجاح",
+          "failed": "فشل تثبيت {{cli}}"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "التبديل إلى الوضع الداكن",
     "switchToAmoled": "التبديل إلى وضع الأسود الحالك",
     "switchToCelestial": "التبديل إلى الوضع السماوي"
+  },
+  "providerAccounts": {
+    "title": "حسابات المزود",
+    "subtitle": "إدارة بيانات الاعتماد المستقلة وحدود الفوترة ونشرات النماذج ومجمعات الحصص لـ {{name}}.",
+    "addAccount": "إضافة حساب",
+    "editAccount": "تعديل الحساب",
+    "emptyTitle": "لم يتم إعداد حسابات مزود بعد.",
+    "emptyDescription": "أضف حسابات معزولة لاستخدام API أو اشتراك CLI أو محلي أو بوابة لفصل الحدود وتبديل الافتراضي بأمان.",
+    "refresh": "تحديث",
+    "showQuotaOverview": "نظرة عامة على الحصص",
+    "hideQuotaOverview": "إخفاء نظرة الحصص",
+    "defaultBadge": "افتراضي",
+    "planLabel": "الخطة",
+    "expiryWarning": "الرمز أوشك على الانتهاء أو انتهت صلاحيته. أعد المصادقة أو حدّث البيانات.",
+    "revokedNote": "تم مسح بيانات الاعتماد عند الإلغاء. أنشئ حسابًا جديدًا لإعادة الاتصال.",
+    "revokeConfirmMessage": "يمسح الإلغاء الأسرار المشفرة ويحظر التنفيذ بأمان حتى يتم استبداله.",
+    "billingGroups": {
+      "cli_subscription": "اشتراكات CLI",
+      "cli_subscription_hint": "تبقى خطط اشتراك CLI معزولة عن حسابات API المدفوعة حسب الاستخدام.",
+      "api_usage": "حسابات استخدام API",
+      "api_usage_hint": "بيانات اعتماد الدفع حسب الاستخدام تُتبع بشكل مستقل عن الاشتراكات.",
+      "local": "بيئات التشغيل المحلية",
+      "local_hint": "البرامج التنفيذية المحلية وبيئات سطح المكتب وجلسات الأجهزة.",
+      "gateway": "البوابات والوكلاء",
+      "gateway_hint": "بوابات مساحة العمل وموجهات النماذج المشتركة."
+    },
+    "authTypes": {
+      "api_key": "مفتاح API",
+      "oauth": "OAuth",
+      "device_login": "تسجيل دخول الجهاز",
+      "local_cli": "CLI محلي",
+      "gateway": "بوابة"
+    },
+    "statuses": {
+      "active": "نشط",
+      "disabled": "معطل",
+      "expired": "منتهي الصلاحية",
+      "revoked": "ملغى",
+      "rate_limited": "محدود المعدل",
+      "error": "خطأ"
+    },
+    "actions": {
+      "test": "اختبار",
+      "testing": "جاري الاختبار",
+      "setDefault": "تعيين كافتراضي",
+      "edit": "تعديل",
+      "revoke": "إلغاء",
+      "confirmRevoke": "تأكيد الإلغاء",
+      "cancelRevoke": "إلغاء الأمر",
+      "delete": "حذف",
+      "syncCatalog": "مزامنة النماذج",
+      "manageHierarchy": "النماذج ومجمعات الحصص",
+      "hideHierarchy": "إخفاء التسلسل"
+    },
+    "form": {
+      "displayName": "اسم العرض",
+      "displayNamePlaceholder": "مثال: اشتراك CLI الشخصي أو مفتاح API للإنتاج",
+      "authType": "طريقة المصادقة",
+      "billingKind": "فصل الفوترة / الخطة",
+      "planName": "تسمية الخطة",
+      "planNamePlaceholder": "مثال: Plus، Team، Tier 3، مجاني",
+      "secret": "السر / الرمز",
+      "secretPlaceholder": "الصق مفتاح API أو رمز الوصول (اتركه فارغًا للإبقاء عليه عند التعديل)",
+      "expiresAt": "انتهاء الرمز (اختياري)",
+      "setAsDefault": "تعيين كحساب افتراضي لهذا المزود",
+      "showSecret": "إظهار السر",
+      "hideSecret": "إخفاء السر",
+      "save": "حفظ الحساب",
+      "create": "إنشاء حساب",
+      "cancel": "إلغاء"
+    },
+    "hierarchy": {
+      "title": "كتالوج النماذج الهرمي والارتباطات",
+      "empty": "لا توجد نشرات نماذج مزامنة لهذا الحساب بعد. انقر على مزامنة النماذج لإنشاء المعرفات القياسية.",
+      "canonicalId": "المعرف القياسي",
+      "poolBinding": "مجمع الحصة",
+      "unassignedPool": "غير معين",
+      "reasoningProfiles": "ملفات الاستدلال"
+    },
+    "pools": {
+      "title": "مجمعات الحصص",
+      "addPool": "إضافة / تحديث مجمع حصة",
+      "poolKey": "مفتاح المجمع",
+      "displayName": "اسم المجمع",
+      "scopeKind": "النطاق",
+      "unit": "الوحدة",
+      "sourceKind": "مصدر القياس",
+      "concurrencyLimit": "حد التزامن (اختياري)",
+      "windowLabel": "تسمية النافذة 1",
+      "windowType": "نوع النافذة",
+      "windowLimit": "الحد (اتركه فارغًا إذا كان غير معروف)",
+      "windowUsed": "المستخدم (اختياري)",
+      "windowRemaining": "المتبقي (اختياري)",
+      "window2Label": "تسمية النافذة 2 (اختياري)",
+      "window2Limit": "حد النافذة 2",
+      "window2Used": "مستخدم النافذة 2",
+      "savePool": "حفظ مجمع الحصة",
+      "deletePool": "إزالة المجمع",
+      "attachedDeployments": "{{count}} نماذج",
+      "scopeKinds": {
+        "account": "على مستوى الحساب",
+        "shared_models": "مشترك بين النماذج",
+        "model": "نموذج واحد",
+        "reasoning_profile": "ملف الاستدلال"
+      },
+      "units": {
+        "requests": "طلبات",
+        "tokens": "رموز",
+        "compute_units": "وحدات حوسبة",
+        "credits": "رصيد"
+      },
+      "windowTypes": {
+        "rolling": "متحرك",
+        "fixed": "ثابت"
+      }
+    },
+    "toast": {
+      "created": "تم إنشاء حساب المزود",
+      "updated": "تم تحديث حساب المزود",
+      "defaultSwitched": "تم تحديث الحساب الافتراضي",
+      "revoked": "تم إلغاء الحساب ومسح السر",
+      "deleted": "تم حذف حساب المزود",
+      "synced": "تمت مزامنة كتالوج النماذج للحساب",
+      "poolSaved": "تم حفظ مجمع الحصة",
+      "poolDeleted": "تم حذف مجمع الحصة",
+      "bindingUpdated": "تم تحديث ارتباط النشر",
+      "testPassed": "نجح فحص الاتصال",
+      "testFailed": "أبلغ فحص الاتصال عن مشكلة",
+      "loadFailed": "تعذر تحميل حسابات المزود",
+      "saveFailed": "تعذر حفظ حساب المزود"
+    },
+    "openaiApiSeparationNote": "يستخدم OpenAI GPT مفاتيح API مدفوعة حسب الاستخدام (sk-...). لتسجيل الدخول باشتراك ChatGPT وحدود الاستخدام، استخدم موصل Codex (ChatGPT).",
+    "chatgpt": {
+      "addOrManageButton": "إضافة أو إدارة حسابات ChatGPT",
+      "selectAccountButton": "اختر حسابًا",
+      "configureConnection": "إعداد اتصال ChatGPT / Codex",
+      "noTokenCopyHint": "يتم الحصول على بيانات الاعتماد عبر صفحة تسجيل الدخول الرسمية لـ OpenAI وتشفيرها على الخادم دون الحاجة لنسخ auth.json أو الرموز.",
+      "accountSelectorLabel": "حساب ChatGPT / مصدر الجلسة",
+      "selectorPlaceholder": "اختر حساب ChatGPT...",
+      "noConnectedAccounts": "لا توجد حسابات ChatGPT متصلة بعد.",
+      "followCliLabel": "اتباع جلسة تسجيل الدخول لـ Codex CLI",
+      "followCliActiveHint": "الحساب النشط في CLI: {{account}}",
+      "followCliUnavailable": "لم يتم اكتشاف جلسة Codex CLI نشطة على الخادم.",
+      "openLoginPage": "فتح صفحة تسجيل الدخول",
+      "cancelLogin": "إلغاء تسجيل الدخول",
+      "retryLogin": "إعادة المحاولة",
+      "reloginAction": "تسجيل الدخول مجددًا",
+      "pendingHint": "أكمل تسجيل الدخول والتحقق والموافقة في علامة التبويب المفتوحة. سيبقى الحساب الافتراضي الحالي كما هو حتى تؤكد تعيين كافتراضي.",
+      "completedHint": "تم ربط {{account}} وتحديده في النموذج. انقر على تعيين كافتراضي للتبديل إليه.",
+      "toastCompleted": "تم ربط حساب ChatGPT",
+      "startFailed": "تعذر بدء تدفق تسجيل الدخول لـ ChatGPT",
+      "selectAccountRequired": "يرجى تحديد حساب ChatGPT أو تسجيل الدخول أولاً.",
+      "sessionStatus": {
+        "pending": "في انتظار تفويض ChatGPT...",
+        "completed": "اكتمل تفويض ChatGPT",
+        "cancelled": "تم إلغاء تسجيل الدخول إلى ChatGPT",
+        "failed": "فشل تفويض ChatGPT",
+        "expired": "انتهت صلاحية جلسة تسجيل الدخول"
+      }
+    },
+    "autoSyncNote": "مزامنة تلقائية للنماذج والحصص كل 10 دقائق.",
+    "oauth": {
+      "addAccountButton": "إضافة حساب {{name}}",
+      "regionLabel": "المنطقة",
+      "deviceCodeInstruction": "أدخل هذا الرمز في صفحة التحقق لدى الموفر:",
+      "codeCopied": "تم نسخ رمز التحقق",
+      "toastCompleted": "تم ربط حساب {{name}} بنجاح.",
+      "cliPasteInstructions": "أكمل تسجيل الدخول في المتصفح ثم الصق رمز التفويض أو رابط رد الاتصال أدناه.",
+      "pasteCodePlaceholder": "الصق رمز التفويض أو رابط رد الاتصال",
+      "submitCode": "إرسال",
+      "submittingCode": "جارٍ الإرسال...",
+      "importLocalAction": "استيراد الجلسة المحلية",
+      "importingLocal": "جارٍ الاستيراد...",
+      "importLocalSuccess": "تم استيراد حساب {{name}}"
+    }
+  },
+  "quotaDashboard": {
+    "title": "لوحة حصص المزودين",
+    "subtitle": "عرض موحد عبر جميع الحسابات ومجمعات الحصص الفريدة. تُحسب المجمعات المشتركة مرة واحدة دون عد مزدوج.",
+    "refresh": "تحديث",
+    "loading": "جاري تحميل مجمعات الحصص…",
+    "loadFailed": "تعذر تحميل لوحة الحصص",
+    "empty": "لا توجد مجمعات حصص متتبعة بعد. أضف حسابات مزود أو نفذ طلبًا لمعاينة الحدود.",
+    "expiryAlertTitle": "تنبيه لبيانات اعتماد الحساب",
+    "expiryAlertBody": "{{name}} ({{plugin}}) حالته {{status}}.",
+    "filters": {
+      "all": "كل الحسابات",
+      "cli_subscription": "اشتراكات CLI",
+      "api_usage": "استخدام API",
+      "local": "محلي",
+      "gateway": "بوابة"
+    },
+    "summary": {
+      "uniquePools": "مجمعات حصص فريدة",
+      "available": "متاح",
+      "nearLimit": "قرب الحد",
+      "exhaustedOrRestricted": "مستنفد / مقيد",
+      "unknownSource": "حدود غير معروفة",
+      "unitTotals": "الإجماليات الموحدة حسب الوحدة",
+      "knownOfTotal": "{{known}} من {{total}} مجمعات تبلغ عن الحدود"
+    },
+    "poolStatus": {
+      "available": "متاح",
+      "near_limit": "قرب الحد",
+      "exhausted": "مستنفد",
+      "restricted": "مقيد",
+      "unknown": "غير معروف"
+    },
+    "source": {
+      "measured": "مقاس",
+      "estimated": "مقدر",
+      "unknown": "غير معروف"
+    },
+    "pool": {
+      "sharedCount": "مشترك بين {{count}} نشرات",
+      "reasoningCount": "{{count}} ملفات استدلال",
+      "concurrency": "التزامن: {{active}} / {{limit}}",
+      "unknownLimit": "الحد غير معروف (غير مبلغ عنه)",
+      "usedOfLimit": "المستخدم {{used}} / {{limit}}",
+      "remainingLabel": "المتبقي: {{remaining}}",
+      "resetsAt": "يُعاد الضبط {{time}}",
+      "updatedAt": "حُدّث {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "يمكنني مراجعة ملف PDF هنا. هل تريد أن أحوّله إلى مستند Word وأجري التعديلات المطلوبة فيه؟",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

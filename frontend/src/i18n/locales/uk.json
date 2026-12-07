@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "Провайдер",
     "agent": "Агент",
@@ -42,7 +72,8 @@
     "home": "Головна",
     "more": "Більше",
     "reasoning": "Міркування",
-    "skipToContent": "Перейти до вмісту"
+    "skipToContent": "Перейти до вмісту",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "Вебсторінку прикріплено",
         "attachFailed": "Не вдалося прикріпити",
         "attachKnowledge": "Прикріпити знання",
-        "noCollections": "Колекцій поки немає — створіть у Налаштуваннях → Документи"
+        "noCollections": "Колекцій поки немає — створіть у Налаштуваннях → Документи",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "Голосове введення",
       "voiceStop": "Зупинити прослуховування",
@@ -350,7 +383,8 @@
       "toolsOff": "Дозволити моделі викликати інструменти в цьому повідомленні",
       "thinkingOn": "Міркування увімкнено ({{level}})",
       "thinkingOff": "Міркувати перед відповіддю",
-      "thinkingUpdateFailed": "Не вдалося оновити налаштування міркування"
+      "thinkingUpdateFailed": "Не вдалося оновити налаштування міркування",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "Новий чат",
@@ -701,7 +735,8 @@
       "sessions": "Сеанси",
       "apiKeys": "API-ключі",
       "notifications": "Сповіщення",
-      "ollamaDisabled": "Ollama вимкнено адміністратором"
+      "ollamaDisabled": "Ollama вимкнено адміністратором",
+      "accounts": "Accounts"
     },
     "appearance": {
       "title": "Зовнішній вигляд",
@@ -924,7 +959,9 @@
         "enterKey": "Введіть API-ключ"
       },
       "variables": "Variables",
-      "dismissError": "Сховати помилку"
+      "dismissError": "Сховати помилку",
+      "oauthSeparationHint": "Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.",
+      "openAccountsTab": "Open Accounts"
     },
     "generation": {
       "title": "Параметри генерації",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "Надсилати мені листа, коли хтось згадує мене в каналі.",
       "emailAutomations": "Результати автоматизацій",
       "emailAutomationsHint": "Надсилати мені листа з результатом кожного запуску автоматизації, незалежно від успіху чи невдачі."
+    },
+    "accounts": {
+      "title": "OAuth accounts",
+      "description": "Sign in with official OAuth subscription accounts and switch defaults or track quotas for Chat.",
+      "apiKeySeparationHint": "API key providers (OpenAI API, Anthropic Claude, Gemini, DeepSeek) are managed in Plugins.",
+      "openPluginsTab": "Open Plugins",
+      "providersLabel": "OAuth providers",
+      "noProviders": "No OAuth providers available.",
+      "cliInstall": {
+        "installButton": "Встановити {{cli}}",
+        "installingButton": "Встановлення {{cli}}...",
+        "installingWithProgress": "Встановлення {{cli}} ({{percent}}%)",
+        "installSuccess": "{{cli}} успішно встановлено",
+        "installFailed": "Не вдалося встановити {{cli}}",
+        "stages": {
+          "starting": "Підготовка до встановлення {{cli}}...",
+          "fetching_manifest": "Перевірка останньої версії {{cli}}...",
+          "downloading": "Завантаження {{cli}}...",
+          "verifying": "Перевірка контрольної суми {{cli}}...",
+          "extracting": "Розпакування {{cli}}...",
+          "completed": "{{cli}} успішно встановлено",
+          "failed": "Не вдалося встановити {{cli}}"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "Перейти на темну тему",
     "switchToAmoled": "Перейти на суто чорну тему",
     "switchToCelestial": "Перейти на небесну тему"
+  },
+  "providerAccounts": {
+    "title": "Облікові записи постачальників",
+    "subtitle": "Manage independent credentials, billing boundaries, model deployments, and quota pools for {{name}}.",
+    "addAccount": "Додати акаунт",
+    "editAccount": "Edit account",
+    "emptyTitle": "No provider accounts configured yet.",
+    "emptyDescription": "Add isolated API-usage, CLI subscription, local, or gateway accounts to separate limits and switch defaults safely.",
+    "refresh": "Оновити",
+    "showQuotaOverview": "Quota overview",
+    "hideQuotaOverview": "Hide quota overview",
+    "defaultBadge": "Default",
+    "planLabel": "Plan",
+    "expiryWarning": "Token expires soon or has expired. Re-authenticate or update credentials.",
+    "revokedNote": "Credentials wiped on revocation. Create a new account to reconnect.",
+    "revokeConfirmMessage": "Revoking wipes encrypted secrets and blocks execution cleanly until replaced.",
+    "billingGroups": {
+      "cli_subscription": "CLI subscriptions",
+      "cli_subscription_hint": "Subscription-backed CLI plans stay isolated from metered API accounts.",
+      "api_usage": "API usage accounts",
+      "api_usage_hint": "Metered pay-as-you-go credentials tracked independently from subscriptions.",
+      "local": "Local runtimes",
+      "local_hint": "Local binaries, desktop runtimes, and device sessions.",
+      "gateway": "Gateways & proxies",
+      "gateway_hint": "Workspace gateways and pooled multi-model routers."
+    },
+    "authTypes": {
+      "api_key": "API key",
+      "oauth": "OAuth",
+      "device_login": "Device login",
+      "local_cli": "Local CLI",
+      "gateway": "Gateway"
+    },
+    "statuses": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "expired": "Expired",
+      "revoked": "Revoked",
+      "rate_limited": "Rate limited",
+      "error": "Error"
+    },
+    "actions": {
+      "test": "Test",
+      "testing": "Testing",
+      "setDefault": "Set default",
+      "edit": "Edit",
+      "revoke": "Revoke",
+      "confirmRevoke": "Confirm revoke",
+      "cancelRevoke": "Cancel",
+      "delete": "Delete",
+      "syncCatalog": "Sync models",
+      "manageHierarchy": "Models & quota pools",
+      "hideHierarchy": "Hide hierarchy"
+    },
+    "form": {
+      "displayName": "Display name",
+      "displayNamePlaceholder": "e.g., Personal Pro CLI or Prod API Key",
+      "authType": "Authentication method",
+      "billingKind": "Billing / plan separation",
+      "planName": "Plan label",
+      "planNamePlaceholder": "e.g., Plus, Team, Tier 3, Free",
+      "secret": "Secret / token",
+      "secretPlaceholder": "Paste API key or access token (leave blank to keep unchanged when editing)",
+      "expiresAt": "Token expiry (optional)",
+      "setAsDefault": "Set as default account for this provider",
+      "showSecret": "Show secret",
+      "hideSecret": "Hide secret",
+      "save": "Save account",
+      "create": "Create account",
+      "cancel": "Cancel"
+    },
+    "hierarchy": {
+      "title": "Hierarchical model catalog & bindings",
+      "empty": "No model deployments synced for this account yet. Click Sync models to populate canonical IDs.",
+      "canonicalId": "Canonical ID",
+      "poolBinding": "Quota pool",
+      "unassignedPool": "Unassigned",
+      "reasoningProfiles": "Reasoning profiles"
+    },
+    "pools": {
+      "title": "Quota pools",
+      "addPool": "Add / update quota pool",
+      "poolKey": "Pool key",
+      "displayName": "Pool name",
+      "scopeKind": "Scope",
+      "unit": "Unit",
+      "sourceKind": "Measurement source",
+      "concurrencyLimit": "Concurrency limit (optional)",
+      "windowLabel": "Window 1 label",
+      "windowType": "Window type",
+      "windowLimit": "Limit (leave blank if unknown)",
+      "windowUsed": "Used (optional)",
+      "windowRemaining": "Remaining (optional)",
+      "window2Label": "Window 2 label (optional)",
+      "window2Limit": "Window 2 limit",
+      "window2Used": "Window 2 used",
+      "savePool": "Save quota pool",
+      "deletePool": "Remove pool",
+      "attachedDeployments": "{{count}} models",
+      "scopeKinds": {
+        "account": "Account-wide",
+        "shared_models": "Shared across models",
+        "model": "Single model",
+        "reasoning_profile": "Reasoning profile"
+      },
+      "units": {
+        "requests": "Requests",
+        "tokens": "Tokens",
+        "compute_units": "Compute units",
+        "credits": "Credits"
+      },
+      "windowTypes": {
+        "rolling": "Rolling",
+        "fixed": "Fixed"
+      }
+    },
+    "toast": {
+      "created": "Provider account created",
+      "updated": "Provider account updated",
+      "defaultSwitched": "Default account updated",
+      "revoked": "Provider account revoked and secret wiped",
+      "deleted": "Provider account deleted",
+      "synced": "Model catalog synced for account",
+      "poolSaved": "Quota pool saved",
+      "poolDeleted": "Quota pool deleted",
+      "bindingUpdated": "Deployment binding updated",
+      "testPassed": "Connection check succeeded",
+      "testFailed": "Connection check reported an issue",
+      "loadFailed": "Failed to load provider accounts",
+      "saveFailed": "Failed to save provider account"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT використовує ключі API з оплатою за використання (sk-...). Для підписок ChatGPT і квот налаштуйте Codex (ChatGPT).",
+    "chatgpt": {
+      "addOrManageButton": "Додати або керувати акаунтами ChatGPT",
+      "selectAccountButton": "Вибрати акаунт",
+      "configureConnection": "Налаштувати підключення ChatGPT / Codex",
+      "noTokenCopyHint": "Облікові дані отримуються через офіційний вхід OpenAI і шифруються на сервері без копіювання auth.json чи токенів.",
+      "accountSelectorLabel": "Акаунт ChatGPT / джерело входу",
+      "selectorPlaceholder": "Виберіть акаунт ChatGPT...",
+      "noConnectedAccounts": "Підключених акаунтів ChatGPT ще немає.",
+      "followCliLabel": "Слідувати сесії Codex CLI",
+      "followCliActiveHint": "Активний акаунт CLI: {{account}}",
+      "followCliUnavailable": "На сервері не виявлено активної сесії Codex CLI.",
+      "openLoginPage": "Відкрити сторінку входу",
+      "cancelLogin": "Скасувати вхід",
+      "retryLogin": "Спробувати знову",
+      "reloginAction": "Увійти знову",
+      "pendingHint": "Завершіть вхід, MFA і надання дозволів у відкритій вкладці. Типовий акаунт зміниться лише після підтвердження За замовчуванням.",
+      "completedHint": "{{account}} підключено й вибрано у формі. Натисніть За замовчуванням, щоб переключитися на нього.",
+      "toastCompleted": "Акаунт ChatGPT підключено",
+      "startFailed": "Не вдалося запустити вхід у ChatGPT",
+      "selectAccountRequired": "Спочатку виберіть або підключіть акаунт ChatGPT.",
+      "sessionStatus": {
+        "pending": "Очікування авторизації ChatGPT...",
+        "completed": "Авторизацію ChatGPT завершено",
+        "cancelled": "Вхід у ChatGPT скасовано",
+        "failed": "Помилка авторизації ChatGPT",
+        "expired": "Сесія входу в ChatGPT закінчилася"
+      }
+    },
+    "autoSyncNote": "Auto-syncs models & quotas every 10 min.",
+    "oauth": {
+      "addAccountButton": "Add {{name}} account",
+      "regionLabel": "Region",
+      "deviceCodeInstruction": "Enter this code on the provider verification page:",
+      "codeCopied": "Verification code copied",
+      "toastCompleted": "Signed in to {{name}} account successfully.",
+      "cliPasteInstructions": "Завершіть вхід у браузері, а потім вставте код авторизації або URL зворотного виклику нижче.",
+      "pasteCodePlaceholder": "Вставте код авторизації або callback URL",
+      "submitCode": "Надіслати",
+      "submittingCode": "Надсилання...",
+      "importLocalAction": "Імпортувати локальну сесію",
+      "importingLocal": "Імпортування...",
+      "importLocalSuccess": "Акаунт {{name}} імпортовано"
+    }
+  },
+  "quotaDashboard": {
+    "title": "Панель квот постачальників",
+    "subtitle": "Unified view across all accounts and unique quota pools. Shared pools are counted once without double-counting.",
+    "refresh": "Оновити",
+    "loading": "Завантаження пулів квот…",
+    "loadFailed": "Failed to load quota dashboard",
+    "empty": "No quota pools tracked yet. Add provider accounts or run a request to inspect limits.",
+    "expiryAlertTitle": "Account credential attention needed",
+    "expiryAlertBody": "{{name}} ({{plugin}}) is {{status}}.",
+    "filters": {
+      "all": "Усі акаунти",
+      "cli_subscription": "CLI subscriptions",
+      "api_usage": "API usage",
+      "local": "Local",
+      "gateway": "Gateway"
+    },
+    "summary": {
+      "uniquePools": "Unique quota pools",
+      "available": "Available",
+      "nearLimit": "Near limit",
+      "exhaustedOrRestricted": "Exhausted / restricted",
+      "unknownSource": "Unknown limits",
+      "unitTotals": "Deduplicated totals by unit",
+      "knownOfTotal": "{{known}} of {{total}} pools report limits"
+    },
+    "poolStatus": {
+      "available": "Available",
+      "near_limit": "Near limit",
+      "exhausted": "Exhausted",
+      "restricted": "Restricted",
+      "unknown": "Unknown"
+    },
+    "source": {
+      "measured": "Measured",
+      "estimated": "Estimated",
+      "unknown": "Unknown"
+    },
+    "pool": {
+      "sharedCount": "Shared across {{count}} deployments",
+      "reasoningCount": "{{count}} reasoning profiles",
+      "concurrency": "Concurrency: {{active}} / {{limit}}",
+      "unknownLimit": "Limit unknown (not reported)",
+      "usedOfLimit": "{{used}} used / {{limit}}",
+      "remainingLabel": "Remaining: {{remaining}}",
+      "resetsAt": "Resets {{time}}",
+      "updatedAt": "Updated {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "Я можу переглянути цей PDF тут. Бажаєте, щоб я перетворив його на документ Word і вніс запитані зміни в ньому?",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

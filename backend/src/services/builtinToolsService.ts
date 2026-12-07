@@ -28,7 +28,9 @@
 import { randomUUID } from 'node:crypto';
 import { ResourcePolicyError } from '../utils/resourceLimits.js';
 import type { AuthzActor } from './authorizationService.js';
+import type { ChatDocumentAttachment } from '../types/index.js';
 import type { EffectiveTool } from '../types/tools.js';
+import { generateDocumentBuffer } from './documentGeneratorService.js';
 import { userCanUseWebSearch, webSearch } from './webSearchService.js';
 import documentService from './documentService.js';
 import {
@@ -67,6 +69,8 @@ export interface BuiltinToolContext {
   /** Assistant-profile bindings scoping this turn, when a persona binds them. */
   skillIds?: readonly string[];
   collectionIds?: readonly string[];
+  /** Collects downloadable document attachments generated during the turn. */
+  createdAttachments?: ChatDocumentAttachment[];
 }
 
 export interface BuiltinToolResult {
@@ -703,6 +707,74 @@ const BUILTIN_TOOLS: readonly BuiltinToolSpec[] = [
       return {
         ...bounded(`# ${slug}/${file.path}\n\n${file.content}`),
         isError: false,
+      };
+    },
+  },
+  {
+    name: 'create_document',
+    description:
+      'Generate a real downloadable document file (DOCX Word document, PDF, XLSX spreadsheet, Markdown, or HTML) and attach its preview/download card directly to this chat reply. Use this whenever the user asks to create, generate, or export a file or document.',
+    paramsSchema: {
+      type: 'object',
+      properties: {
+        filename: {
+          type: 'string',
+          description:
+            'Output filename including extension, e.g. "report.docx", "summary.pdf", or "budget.xlsx".',
+        },
+        format: {
+          type: 'string',
+          enum: ['docx', 'pdf', 'xlsx', 'md', 'html', 'txt'],
+          description: 'Document format to generate.',
+        },
+        title: {
+          type: 'string',
+          description: 'Document heading/title shown at the top of the file.',
+        },
+        content: {
+          type: 'string',
+          description:
+            'Full Markdown or plain-text body to render into the document (headings, lists, tables, paragraphs).',
+        },
+      },
+      required: ['filename', 'content'],
+    },
+    available: async () => true,
+    execute: async (args, context) => {
+      const filename = asString(args.filename).trim() || 'document.docx';
+      const format = asString(args.format).trim() || undefined;
+      const title = asString(args.title).trim() || undefined;
+      const content = asString(args.content);
+      if (!content.trim()) {
+        return {
+          text: 'Document content is required.',
+          isError: true,
+          truncated: false,
+        };
+      }
+      const generated = await generateDocumentBuffer({
+        filename,
+        ...(format ? { format } : {}),
+        ...(title ? { title } : {}),
+        content,
+      });
+      const saved = await documentService.processDocument(
+        generated.filename,
+        generated.buffer,
+        generated.mimeType,
+        context.actor.userId,
+        context.sessionId
+      );
+      context.createdAttachments?.push({
+        id: saved.id,
+        filename: saved.filename,
+        fileType: saved.fileType ?? 'docx',
+        ...(typeof saved.size === 'number' ? { size: saved.size } : {}),
+      });
+      return {
+        text: `Created document "${saved.filename}" (id: ${saved.id}, size: ${saved.size} bytes). It has been attached directly to your reply so the user can preview, review, comment/edit, or download it.`,
+        isError: false,
+        truncated: false,
       };
     },
   },

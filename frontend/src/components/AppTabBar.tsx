@@ -61,6 +61,7 @@ import {
 type IconComponent = React.ComponentType<{ className?: string }>;
 
 const PAGE_META: Record<string, { icon: IconComponent; labelKey: string }> = {
+  '/setup-assistant': { icon: Bot, labelKey: 'setupAssistant.title' },
   '/notes': { icon: NotebookPen, labelKey: 'sidebar.navigation.notes' },
   '/calendar': { icon: CalendarDays, labelKey: 'sidebar.navigation.calendar' },
   '/automations': { icon: Zap, labelKey: 'sidebar.navigation.automations' },
@@ -475,6 +476,12 @@ export const AppTabBar: React.FC = () => {
       icon: MessageSquare,
       shortcut: `${modKey()}⇧O`,
       action: () => startNewChat(navigate),
+    },
+    {
+      key: 'setup-assistant',
+      label: t('setupAssistant.title'),
+      icon: Bot,
+      action: () => navigate('/setup-assistant'),
     },
     {
       key: 'incognito-chat',

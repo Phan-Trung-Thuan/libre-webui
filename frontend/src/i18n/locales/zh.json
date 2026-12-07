@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "提供商",
     "agent": "智能体",
@@ -42,7 +72,8 @@
     "home": "主页",
     "more": "多",
     "reasoning": "推理",
-    "skipToContent": "跳到内容"
+    "skipToContent": "跳到内容",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "网页已附加",
         "attachFailed": "无法附加",
         "attachKnowledge": "附加知识",
-        "noCollections": "还没有集合 — 在 设置 → 文档 中创建"
+        "noCollections": "还没有集合 — 在 设置 → 文档 中创建",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "语音输入",
       "voiceStop": "停止聆听",
@@ -350,7 +383,8 @@
       "toolsOff": "允许模型在这条消息中调用工具",
       "thinkingOn": "思考已开启 ({{level}})",
       "thinkingOff": "回答前先思考",
-      "thinkingUpdateFailed": "无法更新思考设置"
+      "thinkingUpdateFailed": "无法更新思考设置",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "新对话",
@@ -701,7 +735,8 @@
       "sessions": "登录会话",
       "apiKeys": "API 密钥",
       "notifications": "通知",
-      "ollamaDisabled": "管理员已禁用 Ollama"
+      "ollamaDisabled": "管理员已禁用 Ollama",
+      "accounts": "Accounts"
     },
     "appearance": {
       "title": "外观",
@@ -924,7 +959,9 @@
         "enterKey": "请输入 API 密钥"
       },
       "variables": "Variables",
-      "dismissError": "关闭错误提示"
+      "dismissError": "关闭错误提示",
+      "oauthSeparationHint": "Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.",
+      "openAccountsTab": "Open Accounts"
     },
     "generation": {
       "title": "生成选项",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "有人在频道中提及我时通过邮件通知我。",
       "emailAutomations": "自动化结果",
       "emailAutomationsHint": "每次自动化运行的结果都通过邮件通知我，无论成功还是失败。"
+    },
+    "accounts": {
+      "title": "OAuth accounts",
+      "description": "Sign in with official OAuth subscription accounts and switch defaults or track quotas for Chat.",
+      "apiKeySeparationHint": "API key providers (OpenAI API, Anthropic Claude, Gemini, DeepSeek) are managed in Plugins.",
+      "openPluginsTab": "Open Plugins",
+      "providersLabel": "OAuth providers",
+      "noProviders": "No OAuth providers available.",
+      "cliInstall": {
+        "installButton": "安装 {{cli}}",
+        "installingButton": "正在安装 {{cli}}...",
+        "installingWithProgress": "正在安装 {{cli}} ({{percent}}%)",
+        "installSuccess": "已成功安装 {{cli}}",
+        "installFailed": "安装 {{cli}} 失败",
+        "stages": {
+          "starting": "正在准备安装 {{cli}}...",
+          "fetching_manifest": "正在检查 {{cli}} 最新版本...",
+          "downloading": "正在下载 {{cli}}...",
+          "verifying": "正在校验 {{cli}} 校验和与运行环境...",
+          "extracting": "正在解压 {{cli}}...",
+          "completed": "已成功安装 {{cli}}",
+          "failed": "安装 {{cli}} 失败"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "切换到深色模式",
     "switchToAmoled": "切换到纯黑模式",
     "switchToCelestial": "切换到星空模式"
+  },
+  "providerAccounts": {
+    "title": "提供商账户",
+    "subtitle": "管理 {{name}} 的独立凭据、计费边界、模型部署和配额池。",
+    "addAccount": "添加账户",
+    "editAccount": "编辑账户",
+    "emptyTitle": "尚未配置提供商账户。",
+    "emptyDescription": "添加隔离的 API 用量、CLI 订阅、本地或网关账户，以分隔配额限制并安全切换默认账户。",
+    "refresh": "刷新",
+    "showQuotaOverview": "配额概览",
+    "hideQuotaOverview": "隐藏配额概览",
+    "defaultBadge": "默认",
+    "planLabel": "套餐",
+    "expiryWarning": "令牌即将过期或已过期，请重新认证或更新凭据。",
+    "revokedNote": "撤销时已清除凭据。请新建账户以重新连接。",
+    "revokeConfirmMessage": "撤销操作将清除加密密钥并安全阻止执行，直至替换新凭据。",
+    "billingGroups": {
+      "cli_subscription": "CLI 订阅",
+      "cli_subscription_hint": "基于订阅的 CLI 套餐与按量付费 API 账户保持隔离。",
+      "api_usage": "API 用量账户",
+      "api_usage_hint": "按量付费凭据独立于订阅套餐进行统计。",
+      "local": "本地运行时",
+      "local_hint": "本地可执行程序、桌面运行时与设备会话。",
+      "gateway": "网关与代理",
+      "gateway_hint": "工作区网关和池化多模型路由器。"
+    },
+    "authTypes": {
+      "api_key": "API 密钥",
+      "oauth": "OAuth",
+      "device_login": "设备登录",
+      "local_cli": "本地 CLI",
+      "gateway": "网关"
+    },
+    "statuses": {
+      "active": "活跃",
+      "disabled": "已禁用",
+      "expired": "已过期",
+      "revoked": "已撤销",
+      "rate_limited": "已限流",
+      "error": "错误"
+    },
+    "actions": {
+      "test": "测试",
+      "testing": "测试中",
+      "setDefault": "设为默认",
+      "edit": "编辑",
+      "revoke": "撤销",
+      "confirmRevoke": "确认撤销",
+      "cancelRevoke": "取消",
+      "delete": "删除",
+      "syncCatalog": "同步模型",
+      "manageHierarchy": "模型与配额池",
+      "hideHierarchy": "收起层级"
+    },
+    "form": {
+      "displayName": "显示名称",
+      "displayNamePlaceholder": "例如：个人 Pro CLI 或 生产环境 API Key",
+      "authType": "认证方式",
+      "billingKind": "计费 / 套餐隔离",
+      "planName": "套餐标签",
+      "planNamePlaceholder": "例如：Plus、Team、Tier 3、Free",
+      "secret": "密钥 / 令牌",
+      "secretPlaceholder": "粘贴 API 密钥或访问令牌（编辑时留空则保持不变）",
+      "expiresAt": "令牌过期时间（可选）",
+      "setAsDefault": "设为该提供商的默认账户",
+      "showSecret": "显示密钥",
+      "hideSecret": "隐藏密钥",
+      "save": "保存账户",
+      "create": "创建账户",
+      "cancel": "取消"
+    },
+    "hierarchy": {
+      "title": "分层模型目录与绑定",
+      "empty": "此账户尚无同步的模型部署。点击“同步模型”生成规范 ID。",
+      "canonicalId": "规范 ID",
+      "poolBinding": "配额池",
+      "unassignedPool": "未分配",
+      "reasoningProfiles": "推理配置"
+    },
+    "pools": {
+      "title": "配额池",
+      "addPool": "添加 / 更新配额池",
+      "poolKey": "配额池键",
+      "displayName": "配额池名称",
+      "scopeKind": "作用域",
+      "unit": "单位",
+      "sourceKind": "计量来源",
+      "concurrencyLimit": "并发上限（可选）",
+      "windowLabel": "窗口 1 标签",
+      "windowType": "窗口类型",
+      "windowLimit": "上限（未知请留空）",
+      "windowUsed": "已用（可选）",
+      "windowRemaining": "剩余（可选）",
+      "window2Label": "窗口 2 标签（可选）",
+      "window2Limit": "窗口 2 上限",
+      "window2Used": "窗口 2 已用",
+      "savePool": "保存配额池",
+      "deletePool": "移除配额池",
+      "attachedDeployments": "{{count}} 个模型",
+      "scopeKinds": {
+        "account": "整个账户",
+        "shared_models": "多模型共享",
+        "model": "单模型",
+        "reasoning_profile": "推理配置"
+      },
+      "units": {
+        "requests": "请求数",
+        "tokens": "Token",
+        "compute_units": "计算单元",
+        "credits": "额度"
+      },
+      "windowTypes": {
+        "rolling": "滚动",
+        "fixed": "固定"
+      }
+    },
+    "toast": {
+      "created": "已创建提供商账户",
+      "updated": "已更新提供商账户",
+      "defaultSwitched": "默认账户已切换",
+      "revoked": "账户已撤销并清除密钥",
+      "deleted": "已删除提供商账户",
+      "synced": "已同步账户模型目录",
+      "poolSaved": "配额池已保存",
+      "poolDeleted": "配额池已删除",
+      "bindingUpdated": "部署绑定已更新",
+      "testPassed": "连接检测成功",
+      "testFailed": "连接检测发现异常",
+      "loadFailed": "加载提供商账户失败",
+      "saveFailed": "保存提供商账户失败"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT 使用按量计费的 API 密钥 (sk-...)。如需 ChatGPT 订阅登录和配额监控，请配置 Codex (ChatGPT)。",
+    "chatgpt": {
+      "addOrManageButton": "添加或管理 ChatGPT 账号",
+      "selectAccountButton": "选择账号",
+      "configureConnection": "配置 ChatGPT / Codex 连接",
+      "noTokenCopyHint": "凭据通过 OpenAI 官方登录流程获取并在服务端加密存储，无需手动复制 auth.json 或令牌。",
+      "accountSelectorLabel": "ChatGPT 账号 / 登录来源",
+      "selectorPlaceholder": "选择一个 ChatGPT 账号...",
+      "noConnectedAccounts": "尚未连接任何 ChatGPT 账号。",
+      "followCliLabel": "跟随 Codex CLI 登录",
+      "followCliActiveHint": "当前 CLI 账号：{{account}}",
+      "followCliUnavailable": "未在服务器上检测到活动的 Codex CLI 会话。",
+      "openLoginPage": "打开登录页面",
+      "cancelLogin": "取消登录",
+      "retryLogin": "重试",
+      "reloginAction": "重新登录",
+      "pendingHint": "请在打开的浏览器标签页完成登录、MFA 和授权。确认“设为默认”前，当前默认账号不会改变。",
+      "completedHint": "已连接 {{account}} 并在表单中选中。如需切换，请点击“设为默认”。",
+      "toastCompleted": "已连接 ChatGPT 账号",
+      "startFailed": "无法启动 ChatGPT 登录流程",
+      "selectAccountRequired": "请先选择或登录一个 ChatGPT 账号。",
+      "sessionStatus": {
+        "pending": "正在等待 ChatGPT 授权...",
+        "completed": "ChatGPT 授权已完成",
+        "cancelled": "已取消 ChatGPT 登录",
+        "failed": "ChatGPT 授权失败",
+        "expired": "ChatGPT 登录会话已过期"
+      }
+    },
+    "autoSyncNote": "Auto-syncs models & quotas every 10 min.",
+    "oauth": {
+      "addAccountButton": "Add {{name}} account",
+      "regionLabel": "Region",
+      "deviceCodeInstruction": "Enter this code on the provider verification page:",
+      "codeCopied": "Verification code copied",
+      "toastCompleted": "Signed in to {{name}} account successfully.",
+      "cliPasteInstructions": "请在浏览器中完成登录，然后将授权码或回调 URL 粘贴到下方。",
+      "pasteCodePlaceholder": "粘贴授权码或回调 URL",
+      "submitCode": "提交",
+      "submittingCode": "提交中...",
+      "importLocalAction": "导入本地会话",
+      "importingLocal": "导入中...",
+      "importLocalSuccess": "已导入 {{name}} 账号"
+    }
+  },
+  "quotaDashboard": {
+    "title": "提供商配额仪表板",
+    "subtitle": "跨所有账户与唯一配额池的统一视图。共享池只计数一次，不会重复计算。",
+    "refresh": "刷新",
+    "loading": "正在加载配额池…",
+    "loadFailed": "加载配额仪表板失败",
+    "empty": "尚未追踪任何配额池。请添加提供商账户或发起请求以查看限制。",
+    "expiryAlertTitle": "账户凭据需要关注",
+    "expiryAlertBody": "{{name}} ({{plugin}}) 当前状态为 {{status}}。",
+    "filters": {
+      "all": "全部账户",
+      "cli_subscription": "CLI 订阅",
+      "api_usage": "API 用量",
+      "local": "本地",
+      "gateway": "网关"
+    },
+    "summary": {
+      "uniquePools": "唯一配额池",
+      "available": "可用",
+      "nearLimit": "接近上限",
+      "exhaustedOrRestricted": "耗尽 / 受限",
+      "unknownSource": "未知限制",
+      "unitTotals": "按单位去重汇总",
+      "knownOfTotal": "{{total}} 个配额池中有 {{known}} 个上报了上限"
+    },
+    "poolStatus": {
+      "available": "可用",
+      "near_limit": "接近上限",
+      "exhausted": "已耗尽",
+      "restricted": "受限",
+      "unknown": "未知"
+    },
+    "source": {
+      "measured": "实测",
+      "estimated": "估算",
+      "unknown": "未知"
+    },
+    "pool": {
+      "sharedCount": "由 {{count}} 个部署共享",
+      "reasoningCount": "{{count}} 个推理配置",
+      "concurrency": "并发：{{active}} / {{limit}}",
+      "unknownLimit": "上限未知（未上报）",
+      "usedOfLimit": "已用 {{used}} / {{limit}}",
+      "remainingLabel": "剩余：{{remaining}}",
+      "resetsAt": "重置时间 {{time}}",
+      "updatedAt": "更新于 {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "我可以在这里查看此 PDF。您希望我将它转换为 Word 文档，再在其中按您的要求修改吗？",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

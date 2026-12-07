@@ -43,8 +43,14 @@ import {
 import { runPlannedWebSearch } from '../services/webSearchPlanService.js';
 import { sanitizeRequestedToolSelection } from '../services/toolGatewayService.js';
 import { userModel } from '../models/userModel.js';
-import chatGenerationService from '../services/chatGenerationService.js';
+import chatGenerationService, {
+  autoRouteMetadata,
+} from '../services/chatGenerationService.js';
 import preferencesService from '../services/preferencesService.js';
+import {
+  AUTO_CHAT_MODEL,
+  AutoRoutingUnavailableError,
+} from '../services/autoRoutingService.js';
 import { ChatRequestService } from '../services/chatRequestService.js';
 import {
   getDecisionService,
@@ -67,7 +73,15 @@ import {
   buildChatDocumentContext,
   EMPTY_CHAT_DOCUMENT_CONTEXT,
 } from '../utils/chatDocumentContext.js';
-import { ChatProviderSelectionError } from '../utils/chatProviderSelection.js';
+import {
+  ChatProviderSelectionError,
+  normalizeChatProviderSelection,
+} from '../utils/chatProviderSelection.js';
+import {
+  ProviderAccountError,
+  ProviderAccountQuotaError,
+} from '../services/providerAccountService.js';
+import { redactSensitiveError } from '../utils/secretRedaction.js';
 import { formatPluginStreamToolCalls } from '../utils/pluginStreaming.js';
 import { ResourcePolicyError } from '../utils/resourceLimits.js';
 import {
@@ -149,6 +163,45 @@ function sendSessionFolderError(
   });
 }
 
+function sendChatRouteError<T>(
+  res: Response<ApiResponse<T>>,
+  error: unknown,
+  fallback: string
+): void {
+  // Streaming routes set SSE headers optimistically before running account and
+  // quota validation; reset them so HTTP error responses use application/json.
+  res.removeHeader('Cache-Control');
+  res.removeHeader('Connection');
+  res.type('application/json');
+  if (error instanceof ProviderAccountQuotaError) {
+    const errorMessage = redactSensitiveError(error.message) || fallback;
+    res.status(error.statusCode).json({
+      success: false,
+      error: errorMessage,
+      ...(error instanceof AutoRoutingUnavailableError && {
+        code: 'AUTO_ROUTING_UNAVAILABLE',
+      }),
+      ...(error.details ? { details: error.details } : {}),
+    } as ApiResponse<T>);
+    return;
+  }
+  if (error instanceof ProviderAccountError) {
+    const errorMessage = redactSensitiveError(error.message) || fallback;
+    res.status(error.statusCode).json({
+      success: false,
+      error: errorMessage,
+    } as ApiResponse<T>);
+    return;
+  }
+  const status = error instanceof ChatProviderSelectionError ? 400 : 500;
+  const rawMessage = getErrorMessage(error, fallback);
+  const errorMessage = redactSensitiveError(rawMessage) || fallback;
+  res.status(status).json({
+    success: false,
+    error: errorMessage,
+  } as ApiResponse<T>);
+}
+
 const router = express.Router();
 
 const rejectProcessLocalTeamGeneration = (res: Response): boolean => {
@@ -205,6 +258,110 @@ router.use(chatRateLimiter);
 
 // Apply authentication middleware to all chat routes
 router.use(authenticate);
+
+router.post(
+  '/setup-assistant',
+  budgetGuard,
+  async (req: AuthenticatedRequest, res) => {
+    const { controller, cleanup } = abortChatGenerationOnResponseClose(res);
+    try {
+      const { model, messages } = req.body ?? {};
+      if (
+        typeof model !== 'string' ||
+        !model.trim() ||
+        model.length > 200 ||
+        model.startsWith('persona:') ||
+        !Array.isArray(messages) ||
+        messages.length < 2 ||
+        messages.length > 18 ||
+        !messages.every(
+          (message, index) =>
+            message &&
+            (index === 0
+              ? message.role === 'system'
+              : message.role === 'user' || message.role === 'assistant') &&
+            typeof message.content === 'string' &&
+            message.content.length <= 8000
+        ) ||
+        messages[messages.length - 1]?.role !== 'user'
+      ) {
+        res
+          .status(400)
+          .json({ success: false, error: 'Invalid setup conversation.' });
+        return;
+      }
+      const provider = normalizeChatProviderSelection(req.body);
+      if (
+        provider?.providerType !== 'ollama' &&
+        provider?.providerType !== 'plugin'
+      ) {
+        res.status(400).json({
+          success: false,
+          error: 'Select a local or connected chat model.',
+        });
+        return;
+      }
+      const userId = req.user?.userId || 'default';
+      const signal = controller.signal;
+      const target = await chatGenerationService.prepareGenerationTarget(
+        model,
+        userId,
+        { num_predict: 1500 },
+        provider,
+        signal,
+        model === AUTO_CHAT_MODEL
+          ? {
+              autoRequirements: {
+                query: messages[messages.length - 1].content,
+                contextCharacters: messages.reduce(
+                  (total, message) => total + message.content.length,
+                  0
+                ),
+              },
+            }
+          : undefined
+      );
+      if (
+        provider.providerType === 'plugin' &&
+        target.activePlugin?.id !== provider.providerId
+      ) {
+        throw new ChatProviderSelectionError(
+          'The selected provider model is unavailable.'
+        );
+      }
+      const ollamaMessages = (
+        messages as Pick<ChatMessage, 'role' | 'content'>[]
+      ).map(({ role, content }) => ({ role, content }));
+      const { assistantContent } =
+        await chatGenerationService.executeNonStreaming({
+          target,
+          ollamaMessages,
+          pluginMessages: ollamaMessages.map(message => ({
+            ...message,
+            id: randomUUID(),
+            timestamp: Date.now(),
+          })),
+          userId,
+          signal,
+          pluginFallbackPolicy: 'disabled',
+        });
+      if (!signal.aborted)
+        res.json({ success: true, data: { content: assistantContent } });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ProviderAccountError && error.statusCode === 401) {
+        res.status(422).json({
+          success: false,
+          error: 'Reconnect the selected provider account in Settings.',
+        });
+        return;
+      }
+      sendChatRouteError(res, error, 'Setup model request failed.');
+    } finally {
+      cleanup();
+    }
+  }
+);
 
 // Get all chat sessions
 router.get(
@@ -687,18 +844,24 @@ router.post(
 
       // Add assistant response to session with statistics
       const statistics = extractStatistics(generationResult.response);
+      const routeMetadata = autoRouteMetadata(preparedGeneration.target);
       const assistantMessage = await chatService.addMessage(
         sessionId,
         {
           role: 'assistant',
           content: generationResult.assistantContent,
           thinking: generationResult.assistantThinking,
-          model: session.model,
+          model: routeMetadata
+            ? preparedGeneration.actualModelName
+            : session.model,
           statistics,
           providerMetadata:
-            webSearchSources?.length || documentContext.sources.length > 0
+            routeMetadata ||
+            webSearchSources?.length ||
+            documentContext.sources.length > 0
               ? {
                   ...(generationResult.response.message.providerMetadata ?? {}),
+                  ...routeMetadata,
                   ...(webSearchSources?.length ? { webSearchSources } : {}),
                   ...(documentContext.sources.length > 0
                     ? {
@@ -739,10 +902,7 @@ router.post(
         if (!res.writableEnded) res.status(499).end();
         return;
       }
-      res.status(error instanceof ChatProviderSelectionError ? 400 : 500).json({
-        success: false,
-        error: getErrorMessage(error, 'Failed to generate response'),
-      });
+      sendChatRouteError(res, error, 'Failed to generate response');
     } finally {
       cleanup();
     }
@@ -765,6 +925,32 @@ router.post(
             typeof image === 'string' && image.length > 0
         )
       : undefined;
+    const rawAttachments = Array.isArray(req.body?.attachments)
+      ? req.body.attachments
+          .filter(
+            (item: unknown): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === 'object' && !Array.isArray(item)
+          )
+          .slice(0, 20)
+          .map((item: Record<string, unknown>) => ({
+            id: typeof item.id === 'string' ? item.id.trim().slice(0, 200) : '',
+            filename:
+              typeof item.filename === 'string'
+                ? item.filename.trim().slice(0, 300)
+                : '',
+            fileType:
+              typeof item.fileType === 'string'
+                ? item.fileType.trim().slice(0, 64)
+                : 'txt',
+            ...(typeof item.size === 'number' && Number.isFinite(item.size)
+              ? { size: item.size }
+              : {}),
+          }))
+          .filter((att: { id: string; filename: string }) =>
+            Boolean(att.id && att.filename)
+          )
+      : [];
+    const attachments = rawAttachments.length > 0 ? rawAttachments : undefined;
     const userMessageId =
       typeof req.body?.userMessageId === 'string'
         ? req.body.userMessageId.trim()
@@ -845,6 +1031,7 @@ router.post(
         assistantMessageId,
         message,
         images,
+        ...(attachments ? { attachments } : {}),
         options,
         webSearch: req.body?.webSearch === true,
         tools: req.body?.tools === true,
@@ -898,6 +1085,8 @@ router.post(
         data: {
           jobId: queued.jobId,
           userMessage: queued.userMessage,
+          title: queued.title,
+          updatedAt: queued.updatedAt,
           assistantMessageId,
           eventStream: `/api/chat/sessions/${encodeURIComponent(sessionId)}/events?generation=${encodeURIComponent(assistantMessageId)}`,
         },
@@ -1448,7 +1637,9 @@ router.post(
       const withSearchSources = (
         metadata: Record<string, unknown> | undefined
       ): Record<string, unknown> | undefined => {
-        const extras: Record<string, unknown> = {};
+        const extras: Record<string, unknown> = {
+          ...autoRouteMetadata(preparedGeneration.target),
+        };
         if (webSearchSources?.length) {
           extras.webSearchSources = webSearchSources;
         }
@@ -1572,7 +1763,7 @@ router.post(
               role: 'assistant',
               content: fullResponse,
               thinking: fullThinking || undefined,
-              model: session.model,
+              model: target.autoRouted ? actualModelName : session.model,
               statistics,
               providerMetadata: withSearchSources(assistantProviderMetadata),
             },
@@ -1699,7 +1890,7 @@ router.post(
               role: 'assistant',
               content: fullResponse,
               thinking: fullThinking || undefined,
-              model: session.model,
+              model: target.autoRouted ? actualModelName : session.model,
               providerMetadata: withSearchSources(assistantProviderMetadata),
               ...(streamedUsage?.promptTokens !== undefined ||
               streamedUsage?.completionTokens !== undefined
@@ -1800,7 +1991,7 @@ router.post(
                   role: 'assistant',
                   content: fullResponse,
                   thinking: fullThinking || undefined,
-                  model: session.model,
+                  model: target.autoRouted ? actualModelName : session.model,
                   providerMetadata: withSearchSources(undefined),
                 },
                 userId,
@@ -1832,18 +2023,20 @@ router.post(
         return;
       }
       if (!res.headersSent) {
-        res
-          .status(error instanceof ChatProviderSelectionError ? 400 : 500)
-          .json({
-            success: false,
-            error: getErrorMessage(error, 'Failed to generate stream response'),
-          });
+        sendChatRouteError(res, error, 'Failed to generate stream response');
         return;
       }
       if (emitDurable) {
+        const scrubbedError =
+          redactSensitiveError(
+            getErrorMessage(error, 'Failed to generate stream response')
+          ) || 'Failed to generate stream response';
         await emitDurable({
           type: 'error',
-          error: getErrorMessage(error, 'Failed to generate stream response'),
+          error: scrubbedError,
+          ...(error instanceof ProviderAccountQuotaError
+            ? { code: 'rate_limit_error', statusCode: error.statusCode }
+            : {}),
         }).catch(() => undefined);
       }
       res.end();
@@ -1913,10 +2106,7 @@ router.post(
         },
       });
     } catch (error: unknown) {
-      res.status(error instanceof ChatProviderSelectionError ? 400 : 500).json({
-        success: false,
-        error: getErrorMessage(error, 'Failed to generate title'),
-      });
+      sendChatRouteError(res, error, 'Failed to generate title');
     }
   }
 );
@@ -2077,10 +2267,7 @@ router.post(
         data: { suggestions },
       });
     } catch (error: unknown) {
-      res.status(500).json({
-        success: false,
-        error: getErrorMessage(error, 'Failed to generate follow-ups'),
-      });
+      sendChatRouteError(res, error, 'Failed to generate follow-ups');
     }
   }
 );

@@ -449,4 +449,5 @@ test('the landing composer sends the picked reasoning level with a new task', as
   await page.getByTestId('work-composer-input').fill('Plan the migration.');
   await page.getByTestId('work-submit-button').click();
   await expect.poll(() => body?.think).toBe('high');
+  expect(body?.model).toBe('libre:auto');
 });

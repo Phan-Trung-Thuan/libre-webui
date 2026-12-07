@@ -64,3 +64,23 @@ every budget with its live utilization. **Export CSV** downloads the
 priced event ledger (timestamp, user, plugin, model, capability, tokens,
 units, cost) for external accounting. All cost endpoints are
 administrator-only and audit-logged on every mutation.
+
+## Provider Quota Dashboard
+
+Alongside instance cost governance, every authenticated user can monitor
+account-level rate limits and subscription quotas in
+**Provider Usage → Provider quota dashboard** (and via the Quota Overview drawer
+in **Settings → Plugins**):
+
+- **Shared vs. Dedicated Quota Pools**: Multiple model deployments or reasoning
+  profiles bound to one `QuotaPool` share the same multi-window counters (for
+  example, a `5h rolling` burst window alongside a `7d fixed` cap) and are
+  counted **once** per unique pool ID without double-counting.
+- **Honest Provenance & Unknown Limits**: Pools track whether counters are
+  `measured`, `estimated`, or `unknown`. When a provider or plan does not report
+  numerical limits or remaining quota, Libre WebUI displays `unknown` (`null`
+  limits) instead of fabricating or guessing values.
+- **Billing-Kind Filtering & Expiry Alerts**: Filter pools separately across
+  `cli_subscription`, `api_usage`, `local`, and `gateway` accounts, inspect
+  concurrency slots, and catch expiring, expired, or restricted accounts before
+  execution hits a fail-closed `429` boundary.

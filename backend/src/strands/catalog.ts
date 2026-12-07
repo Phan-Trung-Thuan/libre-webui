@@ -31,6 +31,10 @@ import preferencesService, {
   instanceDefaultModel,
 } from '../services/preferencesService.js';
 import { createLogger } from '../utils/logger.js';
+import {
+  AUTO_CHAT_MODEL,
+  resolveAutoChatTarget,
+} from '../services/autoRoutingService.js';
 
 const logger = createLogger('strands-catalog');
 
@@ -240,6 +244,15 @@ export async function resolveStrandsRoute(
       : preferences?.defaultModel || instanceDefaultModel() || undefined);
 
   if (model) {
+    if (model === AUTO_CHAT_MODEL) {
+      const target = await resolveAutoChatTarget(
+        userId,
+        {},
+        { localOnly: true, tools: true }
+      );
+      const route = { type: 'ollama' as const, model: target.model };
+      return { id: strandsModelRouteId(route), route };
+    }
     const qualified = parseStrandsModelRoute(model);
     if (qualified) {
       if (!isChatModelId(qualified.model)) {

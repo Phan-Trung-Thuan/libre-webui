@@ -210,6 +210,7 @@ import CodeBlock from '@theme/CodeBlock';
         <p>{"Keep source-grounded research, durable Markdown, live web results, calendars, and scheduled AI work together."}</p>
         <ul>
           <li><a href="/RAG_FEATURE">Document Chat and Citations</a></li>
+          <li><a href="/DOCUMENT_PREVIEW_AND_REVIEW">Document Preview and Comment-to-Edit</a></li>
           <li><a href="/NOTES">Notes</a></li>
           <li><a href="/WEB_SEARCH">Web Search</a></li>
           <li><a href="/CALENDAR">Calendar</a></li>

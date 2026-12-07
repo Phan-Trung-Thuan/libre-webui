@@ -17,6 +17,9 @@
 
 import type { ChatToolCall } from './tools.js';
 
+export * from './providerAccounts.js';
+export * from './documentReview.js';
+
 export interface GenerationStatistics {
   total_duration?: number; // Total time in nanoseconds
   load_duration?: number; // Model load time in nanoseconds
@@ -40,6 +43,13 @@ export interface Artifact {
   description?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface ChatDocumentAttachment {
+  id: string;
+  filename: string;
+  fileType: string;
+  size?: number;
 }
 
 export interface ChatMessage {
@@ -409,6 +419,12 @@ export interface GenerationOptions {
    * forwarded inside provider option objects.
    */
   tools?: ProviderToolSpec[];
+
+  /**
+   * Optional explicit provider account profile ID to isolate credentials,
+   * token refresh, and quota attribution for this call.
+   */
+  accountId?: string;
 }
 
 export interface EmbeddingSettings {

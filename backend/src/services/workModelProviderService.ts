@@ -24,7 +24,12 @@ import { createHash } from 'crypto';
 import {
   isWorkStrandsModel,
   workProviderModel,
+  WORK_STRANDS_MODEL_PREFIX,
 } from '../strands/work-model.js';
+import {
+  AUTO_CHAT_MODEL,
+  resolveAutoChatTarget,
+} from './autoRoutingService.js';
 import { userIdHasStrandsAccess } from './strandsAccessService.js';
 import type {
   GenerationOptions,
@@ -188,6 +193,34 @@ export class WorkModelProviderService {
     return { ollamaAvailable, pluginAvailable };
   }
 
+  async resolveAutoModel(
+    model: string,
+    provider: WorkProviderSelection,
+    userId: string,
+    signal?: AbortSignal
+  ): Promise<string> {
+    if (workProviderModel(model) !== AUTO_CHAT_MODEL) return model;
+    assertOllamaProvider(provider);
+    const route = await resolveAutoChatTarget(
+      userId,
+      {},
+      { localOnly: true, tools: true, technical: true },
+      signal
+    ).catch(error => {
+      if (signal?.aborted) throw signal.reason;
+      throw new WorkModelProviderError(
+        error instanceof Error
+          ? error.message
+          : 'Auto could not select a Work model.',
+        422,
+        'WORK_MODEL_UNAVAILABLE'
+      );
+    });
+    return isWorkStrandsModel(model)
+      ? WORK_STRANDS_MODEL_PREFIX + route.model
+      : route.model;
+  }
+
   async assertModelSupportsTools(
     model: string,
     provider: WorkProviderSelection,
@@ -210,7 +243,8 @@ export class WorkModelProviderService {
       }
       return;
     }
-    const cleaned = await this.providerModel(model, provider, userId);
+    const resolved = await this.resolveAutoModel(model, provider, userId);
+    const cleaned = await this.providerModel(resolved, provider, userId);
     if (!cleaned) {
       throw new WorkModelProviderError(
         'A Work model is required.',
