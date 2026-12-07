@@ -109,8 +109,13 @@ export class SQLiteBlobReferenceRepository implements BlobReferenceRepository {
   async isReferenced(blobId: string): Promise<boolean> {
     return Boolean(
       this.database
-        .prepare('SELECT 1 FROM platform_blob_references WHERE blob_id = ?')
-        .get(blobId)
+        .prepare(
+          `SELECT 1 FROM platform_blob_references WHERE blob_id = ?
+           UNION ALL
+           SELECT 1 FROM document_revisions WHERE blob_id = ?
+           LIMIT 1`
+        )
+        .get(blobId, blobId)
     );
   }
 
@@ -190,6 +195,8 @@ export class PostgresBlobReferenceRepository implements BlobReferenceRepository 
     const result = await this.database.query<{ present: boolean }>(
       `SELECT EXISTS(
          SELECT 1 FROM platform_blob_references WHERE blob_id = $1
+         UNION ALL
+         SELECT 1 FROM document_revisions WHERE blob_id = $1
        ) AS present`,
       [blobId]
     );

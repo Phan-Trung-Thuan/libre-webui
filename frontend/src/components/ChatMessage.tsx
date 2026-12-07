@@ -26,10 +26,12 @@ import React, {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  ChatDocumentAttachment,
   ChatMessage as ChatMessageType,
   ChatToolCall as ChatToolCallType,
 } from '@/types';
 import { ChatToolCallList } from '@/components/ChatToolCalls';
+import { DocumentAttachmentCard } from '@/components/ComposerDocumentCards';
 import { Button, MessageContent } from '@/components/ui';
 import { GenerationIndicator } from '@/components/ui/GenerationIndicator';
 import { GenerationStats } from '@/components/GenerationStats';
@@ -68,6 +70,8 @@ import {
   isCompactionSummaryContent,
 } from '@/utils/contextUsage';
 import { LogoMark } from '@/components/LogoMark';
+import { providerLogoSrc } from '@/utils/providerLogos';
+import { ModelMark } from '@/components/model-selector/ModelMark';
 import {
   getPersonaAvatarSrc,
   setPersonaAvatarFallback,
@@ -104,6 +108,7 @@ const logger = createLogger('components:chat-message');
 
 interface ChatMessageProps {
   message: ChatMessageType;
+  standaloneAssistantName?: string;
   isStreaming?: boolean;
   className?: string;
   isLastAssistantMessage?: boolean;
@@ -117,11 +122,18 @@ interface ChatAvatarProps {
   user?: { username?: string; avatar?: string | null } | null;
   persona?: { name: string; avatar?: string | null } | null;
   modelAvatar?: string | null;
+  provider?: string;
 }
 
 /** Message avatars matching the Work conversation: the Libre mark for the
  * assistant (or the persona's avatar) and the account avatar for the user. */
-function ChatAvatar({ role, user, persona, modelAvatar }: ChatAvatarProps) {
+function ChatAvatar({
+  role,
+  user,
+  persona,
+  modelAvatar,
+  provider,
+}: ChatAvatarProps) {
   const { t } = useTranslation();
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
 
@@ -145,10 +157,11 @@ function ChatAvatar({ role, user, persona, modelAvatar }: ChatAvatarProps) {
     const mark = modelAvatar?.trim() ?? '';
     const markImage =
       mark.startsWith('data:') && mark !== failedAvatar ? mark : '';
+    const providerLogo = providerLogoSrc(provider);
     return (
       <div
         role='img'
-        aria-label='Libre WebUI'
+        aria-label={provider || 'Libre WebUI'}
         data-testid='chat-assistant-avatar'
         className='mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-black/[0.07] bg-white text-gray-900 shadow-xs dark:border-white/9 dark:bg-dark-200 dark:text-dark-950'
       >
@@ -163,6 +176,10 @@ function ChatAvatar({ role, user, persona, modelAvatar }: ChatAvatarProps) {
           <span aria-hidden='true' className='text-base leading-none'>
             {mark}
           </span>
+        ) : providerLogo ? (
+          <img src={providerLogo} alt='' className='h-4 w-4 dark:invert' />
+        ) : provider ? (
+          <ModelMark seed={provider} size='md' />
         ) : (
           <LogoMark label={null} className='h-4 w-4' />
         )}
@@ -210,6 +227,7 @@ function ChatAvatar({ role, user, persona, modelAvatar }: ChatAvatarProps) {
 
 const ChatMessageBase: React.FC<ChatMessageProps> = ({
   message,
+  standaloneAssistantName,
   isStreaming = false,
   className,
   isLastAssistantMessage = false,
@@ -239,6 +257,11 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
   const currentSessionModel = useChatStore(
     state => state.currentSession?.model
   );
+  const currentSessionProvider = useChatStore(
+    state =>
+      state.currentSession?.providerId ??
+      (state.currentSession?.providerType === 'ollama' ? 'ollama' : undefined)
+  );
   const currentSessionIsPrivate = useChatStore(
     state => state.currentSession?.isPrivate === true
   );
@@ -249,6 +272,20 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
   // A message only carries its model once it has been persisted, so a reply
   // still streaming falls back to the model the session is using.
   const answeringModel = message.model || currentSessionModel || '';
+  const recordedProvider = message.providerMetadata?.chatProviderId;
+  const provider =
+    typeof recordedProvider === 'string'
+      ? recordedProvider
+      : ((answeringModel === currentSessionModel
+          ? currentSessionProvider
+          : undefined) ??
+        (/^gpt-/i.test(answeringModel)
+          ? 'openai'
+          : /^claude/i.test(answeringModel)
+            ? 'anthropic'
+            : /^gemini/i.test(answeringModel)
+              ? 'gemini'
+              : undefined));
   const modelPresentation = answeringModel
     ? (modelMetadata[answeringModel] ??
       Object.entries(modelMetadata).find(
@@ -693,8 +730,11 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
         {!isUser && !isSystem && (
           <ChatAvatar
             role='assistant'
-            persona={currentPersona}
-            modelAvatar={modelPresentation?.avatar}
+            persona={standaloneAssistantName ? undefined : currentPersona}
+            modelAvatar={
+              standaloneAssistantName ? undefined : modelPresentation?.avatar
+            }
+            provider={standaloneAssistantName ? undefined : provider}
           />
         )}
         {/* Content */}
@@ -711,7 +751,7 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
                 dir='auto'
                 className='text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted rtl:tracking-normal'
               >
-                {getDisplayName()}
+                {standaloneAssistantName || getDisplayName()}
               </span>
               {message.model && currentPersona?.name && (
                 <span
@@ -764,6 +804,26 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
                 ))}
               </div>
             )}
+
+            {/* Attached document cards on user messages */}
+            {isUser &&
+              Array.isArray(message.providerMetadata?.attachments) &&
+              message.providerMetadata.attachments.length > 0 && (
+                <div className='mb-1.5 flex flex-wrap justify-end gap-2'>
+                  {(
+                    message.providerMetadata
+                      .attachments as ChatDocumentAttachment[]
+                  )
+                    .filter(att => Boolean(att?.id && att?.filename))
+                    .map(att => (
+                      <DocumentAttachmentCard
+                        key={att.id}
+                        doc={att}
+                        testIdPrefix='message-doc-card'
+                      />
+                    ))}
+                </div>
+              )}
 
             {isUser ? (
               isEditing ? (
@@ -1084,10 +1144,31 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
                 </div>
               )}
 
+            {/* Documents generated or attached in assistant replies */}
+            {!isUser &&
+              !isSystem &&
+              Array.isArray(message.providerMetadata?.attachments) &&
+              message.providerMetadata.attachments.length > 0 && (
+                <div className='mt-2.5 flex flex-wrap gap-2'>
+                  {(
+                    message.providerMetadata
+                      .attachments as ChatDocumentAttachment[]
+                  )
+                    .filter(att => Boolean(att?.id && att?.filename))
+                    .map(att => (
+                      <DocumentAttachmentCard
+                        key={att.id}
+                        doc={att}
+                        testIdPrefix='message-doc-card'
+                      />
+                    ))}
+                </div>
+              )}
+
             {/* One quiet row for actions and generation stats. The latest
                 reply keeps it in view; older messages reveal it on hover or
                 focus on desktop. */}
-            {!isSystem && !isStreaming && (
+            {!isSystem && !isStreaming && !standaloneAssistantName && (
               <div
                 data-testid='message-action-row'
                 className={cn(
@@ -1284,6 +1365,7 @@ const ChatMessageBase: React.FC<ChatMessageProps> = ({
                 {!isUser && message.statistics && (
                   <GenerationStats
                     statistics={message.statistics}
+                    fallbackContentText={`${message.content || ''}${message.thinking || ''}`}
                     expanded={statsExpanded}
                     onExpandedChange={setStatsExpanded}
                     hideModel={Boolean(message.model && currentPersona?.name)}

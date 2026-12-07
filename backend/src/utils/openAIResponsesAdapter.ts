@@ -51,6 +51,7 @@ export interface OpenAIResponsesPayloadOptions {
   stateScope?: string;
   /** How hard the model should reason, when the caller has an opinion. */
   reasoningEffort?: string;
+  reasoningSummary?: boolean;
 }
 
 export interface OpenAIResponsesPayload extends JsonObject {
@@ -448,8 +449,15 @@ export function buildOpenAIResponsesPayload(
     ...(typeof options.stream === 'boolean' ? { stream: options.stream } : {}),
     // Without a requested summary OpenAI emits no reasoning events at all:
     // the user would pay for thinking and see none.
-    ...(options.reasoningEffort
-      ? { reasoning: { effort: options.reasoningEffort, summary: 'auto' } }
+    ...(options.reasoningEffort || options.reasoningSummary
+      ? {
+          reasoning: {
+            ...(options.reasoningEffort
+              ? { effort: options.reasoningEffort }
+              : {}),
+            summary: 'auto',
+          },
+        }
       : {}),
   };
 }

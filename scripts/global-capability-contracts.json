@@ -371,7 +371,7 @@
               "file": "backend/src/services/preferencesService.ts",
               "patterns": [
                 "private defaultPreferences",
-                "systemMessage: 'You are a helpful assistant"
+                "systemMessage: DEFAULT_CHAT_SYSTEM_PROMPT"
               ]
             },
             {
@@ -403,6 +403,66 @@
           "runner": "test:e2e",
           "name": "cloud library pulls append the Ollama cloud suffix automatically",
           "behaviorPatterns": ["/api/ollama/pull/stream", "gpt-oss:cloud"]
+        },
+        {
+          "file": "scripts/test-provider-accounts.mjs",
+          "runner": "test:package",
+          "name": "hierarchical catalog prevents canonical ID collisions for identical model names across providers and accounts",
+          "behaviorPatterns": [
+            "syncAccountCatalog",
+            "canonicalId",
+            "getHierarchicalCatalog"
+          ]
+        },
+        {
+          "file": "scripts/test-codex-multi-account-oauth.mjs",
+          "runner": "test:package",
+          "name": "multi-account ChatGPT OAuth flow: add two accounts, manual default switch, per-account execution, relogin dedup, cancel/expiry, 429 fail-closed & stream errors, revoke isolation",
+          "behaviorPatterns": [
+            "runCompleteOAuthLogin",
+            "/oauth/codex/start",
+            "/oauth/sessions/"
+          ]
+        },
+        {
+          "file": "scripts/test-multi-provider-oauth.mjs",
+          "runner": "test:package",
+          "name": "GitHub Copilot: multi-account Device Flow, dedup, manual switch, token refresh, execution, and 429 isolation",
+          "behaviorPatterns": [
+            "completeDeviceLogin",
+            "github-copilot",
+            "copilot_sess_alice"
+          ]
+        },
+        {
+          "file": "scripts/test-multi-provider-oauth.mjs",
+          "runner": "test:package",
+          "name": "xAI OAuth & Kimi Code OAuth (CN/Global) support Device Flow, refresh rotation, and auto-sync every 10 minutes",
+          "behaviorPatterns": [
+            "completeDeviceLogin",
+            "refreshAccountToken",
+            "runSyncCycle"
+          ]
+        },
+        {
+          "file": "scripts/test-cc-switch-all-providers.mjs",
+          "runner": "test:package",
+          "name": "Claude Code (claude-oauth): cli_paste login, dedupe, 2-account default switch, quota, isolated CLI chat, and local import",
+          "behaviorPatterns": [
+            "claude-oauth",
+            "import-local",
+            "setDefaultAccount"
+          ]
+        },
+        {
+          "file": "scripts/test-cli-installer.mjs",
+          "runner": "test:package",
+          "name": "CLI installer service validates allowlists, verifies checksums, and installs CLIs into managed DATA_DIR for admins",
+          "behaviorPatterns": [
+            "/install-cli",
+            "/install-status",
+            "resolveCliBinary"
+          ]
         }
       ],
       "backendRoutes": [
@@ -711,6 +771,132 @@
           "mount": "/api/ollama",
           "method": "PUT",
           "path": "/models/visibility"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/catalog"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/:accountId"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "PUT",
+          "path": "/:accountId"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/:accountId/default"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/:accountId/test"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/:accountId/revoke"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "DELETE",
+          "path": "/:accountId"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/:accountId/sync-catalog"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/capabilities"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/codex/start"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/:pluginId/start"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/:pluginId/import-local"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/:pluginId/install-cli"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/oauth/:pluginId/install-status"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/sessions/:sessionId/submit"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/oauth/sessions/:sessionId"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/oauth/sessions/:sessionId/cancel"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "POST",
+          "path": "/codex-cli-follow"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "PUT",
+          "path": "/:accountId/deployments/:deploymentId"
         }
       ],
       "contractSurfaces": {
@@ -3098,6 +3284,16 @@
             "cached_input_tokens",
             "agentCliTokenUsage"
           ]
+        },
+        {
+          "file": "scripts/test-provider-accounts.mjs",
+          "runner": "test:package",
+          "name": "quota pools track multiple windows without double-counting shared pools or guessing unknown limits",
+          "behaviorPatterns": [
+            "upsertQuotaPool",
+            "getQuotaDashboard",
+            "uniquePoolCount"
+          ]
         }
       ],
       "backendRoutes": [
@@ -3160,6 +3356,24 @@
           "mount": "/api/costs",
           "method": "GET",
           "path": "/export"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "GET",
+          "path": "/quotas"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "PUT",
+          "path": "/:accountId/quotas"
+        },
+        {
+          "file": "backend/src/routes/providerAccounts.ts",
+          "mount": "/api/provider-accounts",
+          "method": "DELETE",
+          "path": "/:accountId/quotas/:poolId"
         }
       ],
       "contractSurfaces": {
@@ -4189,6 +4403,14 @@
             "keywordSearchDocuments\\(",
             "semanticSearchDocuments\\("
           ]
+        },
+        {
+          "file": "backend/src/services/documentReviewService.ts",
+          "patterns": [
+            "openDocumentPreview\\(",
+            "restoreRevision\\(",
+            "saveManualOfficeEdit\\("
+          ]
         }
       ],
       "documentation": [
@@ -4205,6 +4427,13 @@
             "embedded JPEG page images are recovered",
             "no local OCR or speech engine is bundled"
           ]
+        },
+        {
+          "file": "docs/69-DOCUMENT_PREVIEW_AND_REVIEW.md",
+          "patterns": [
+            "GET /api/document-review/files/:fileId/preview",
+            "DOCUMENT_AI_ALLOW_REMOTE_PROVIDERS"
+          ]
         }
       ],
       "focusedTests": [
@@ -4216,6 +4445,18 @@
             "documentService\\.searchDocuments",
             "user-scoped upload must join the session scope"
           ]
+        },
+        {
+          "file": "scripts/test-document-preview-comment-edit.mjs",
+          "runner": "test:package",
+          "name": "DOCX paragraph anchor, @AI revision edit, follow-up reply, resolve/hide/reopen, and revision restore",
+          "behaviorPatterns": ["parseDocxPreview", "createdByKind, 'restore'"]
+        },
+        {
+          "file": "scripts/test-document-preview-comment-edit.mjs",
+          "runner": "test:package",
+          "name": "manual Word edits preserve tables and styles, append and clear text, and reject stale writes",
+          "behaviorPatterns": ["officeEdit", "status, 409"]
         },
         {
           "file": "scripts/test-media-extraction.mjs",
@@ -4326,6 +4567,84 @@
           "mount": "/api/embeddings",
           "method": "GET",
           "path": "/models"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "GET",
+          "path": "/files/:fileId/preview"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "GET",
+          "path": "/files/:fileId/revisions"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/files/:fileId/revisions"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "GET",
+          "path": "/files/:fileId/revisions/:revisionId/raw"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/files/:fileId/revisions/:revisionId/restore"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "PUT",
+          "path": "/files/:fileId/lock"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "DELETE",
+          "path": "/files/:fileId/lock"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "GET",
+          "path": "/files/:fileId/threads"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/files/:fileId/threads"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/threads/:threadId/replies"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/threads/:threadId/resolve"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "POST",
+          "path": "/threads/:threadId/reopen"
+        },
+        {
+          "file": "backend/src/routes/documentReview.ts",
+          "mount": "/api/document-review",
+          "method": "PATCH",
+          "path": "/threads/:threadId/reanchor"
         }
       ],
       "contractSurfaces": {
@@ -4569,8 +4888,20 @@
     {
       "id": "settings-preferences",
       "title": "Settings and preferences",
-      "uiRoutes": [],
+      "uiRoutes": ["/setup-assistant"],
       "sourceEvidence": [
+        {
+          "file": "frontend/src/pages/SetupAssistantPage.tsx",
+          "patterns": [
+            "chatApi.planSetup",
+            "parseSetupReply",
+            "setupAssistant.undo"
+          ]
+        },
+        {
+          "file": "frontend/src/utils/api/chatApi.ts",
+          "patterns": ["planSetup", "/chat/setup-assistant"]
+        },
         {
           "file": "backend/src/services/preferencesService.ts",
           "patterns": ["getPreferences\\(", "updatePreferences\\("]
@@ -4581,7 +4912,8 @@
           "file": "docs/35-PROVIDER_CONNECTIONS.md",
           "patterns": [
             "\\*\\*Settings > Plugins\\*\\*",
-            "## Open Provider Connections"
+            "## Open Provider Connections",
+            "## Setup Assistant"
           ]
         }
       ],
@@ -4591,9 +4923,27 @@
           "runner": "test:e2e",
           "name": "theme preference survives refresh and retries a failed save",
           "behaviorPatterns": ["/api/preferences", "themeSyncPending"]
+        },
+        {
+          "file": "frontend/e2e/settings.spec.ts",
+          "runner": "test:e2e",
+          "name": "Setup Assistant uses model proposals and conversation history",
+          "behaviorPatterns": ["/api/chat/setup-assistant", "libre:auto"]
+        },
+        {
+          "file": "scripts/test-chat-rest-responses.mjs",
+          "runner": "test:package",
+          "name": "setup assistant sends an authenticated conversation to the selected provider",
+          "behaviorPatterns": ["pluginFallbackPolicy", "providerId"]
         }
       ],
       "backendRoutes": [
+        {
+          "file": "backend/src/routes/chat.ts",
+          "mount": "/api/chat",
+          "method": "POST",
+          "path": "/setup-assistant"
+        },
         {
           "file": "backend/src/routes/preferences.ts",
           "mount": "/api/preferences",

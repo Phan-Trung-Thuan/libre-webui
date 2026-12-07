@@ -158,7 +158,8 @@ WORKDIR /app
 RUN apk update && apk upgrade && apk add --no-cache \
     wget \
     docker-cli \
-    postgresql16-client && \
+    postgresql16-client \
+    font-dejavu && \
     rm -rf /usr/local/lib/node_modules/npm && \
     rm -f /usr/local/bin/npm /usr/local/bin/npx
 

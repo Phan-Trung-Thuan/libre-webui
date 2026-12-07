@@ -43,6 +43,7 @@ import {
 import { cn } from '@/utils';
 import type { OllamaModel, Persona } from '@/types';
 import { getPersonaAvatarSrc } from '@/utils/personaAvatar';
+import { providerLogoSrc } from '@/utils/providerLogos';
 import {
   ollamaApi,
   huggingfaceHubApi,
@@ -52,7 +53,10 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { createLogger } from '@/utils/logger';
-import { isAvailableOllamaModel } from '@/utils/chatModelSelection';
+import {
+  AUTO_CHAT_MODEL,
+  isAvailableOllamaModel,
+} from '@/utils/chatModelSelection';
 import {
   agentRowParts,
   buildModelSources,
@@ -152,21 +156,54 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     'cloud',
   ];
 
+  const autoModel = models.find(model => model.name === AUTO_CHAT_MODEL);
+  const autoLabel = t('autoRouting.model');
+  const hiddenModels = useChatStore(state => state.hiddenModels);
+  const selectableModels = useMemo(() => {
+    const hidden = new Set(hiddenModels);
+    return models.filter(model => !hidden.has(modelVisibilityKey(model)));
+  }, [hiddenModels, models]);
   const sources = useMemo(
     () =>
-      buildModelSources(models, {
-        legacy: t('modelSelector.providerNotRecorded', 'Provider not recorded'),
-        unavailable: t(
-          'modelSelector.unavailableSelections',
-          'Unavailable selections'
-        ),
-        personas: t('modelSelector.personas'),
-        ollama: 'Ollama',
-        plugins: t('modelSelector.pluginModels'),
-        agents: t('modelSelector.agentModels', 'Agents'),
-      }),
-    [models, t]
+      buildModelSources(
+        selectableModels.filter(model => model.name !== AUTO_CHAT_MODEL),
+        {
+          legacy: t(
+            'modelSelector.providerNotRecorded',
+            'Provider not recorded'
+          ),
+          unavailable: t(
+            'modelSelector.unavailableSelections',
+            'Unavailable selections'
+          ),
+          personas: t('modelSelector.personas'),
+          ollama: 'Ollama',
+          plugins: t('modelSelector.pluginModels'),
+          agents: t('modelSelector.agentModels', 'Agents'),
+        }
+      ),
+    [selectableModels, t]
   );
+
+  const providerIcon = (
+    provider: string | undefined,
+    seed: string,
+    size: 'sm' | 'md' = 'sm'
+  ) => {
+    const src = providerLogoSrc(provider);
+    return src ? (
+      <img
+        src={src}
+        alt=''
+        className={cn(
+          'shrink-0 object-contain dark:invert',
+          size === 'md' ? 'h-6 w-6 p-0.5' : 'h-4 w-4'
+        )}
+      />
+    ) : (
+      <ModelMark seed={seed} size={size} />
+    );
+  };
 
   const sourceIcon = (source: ModelSource) => {
     const className = 'h-4 w-4 shrink-0 text-gray-500 dark:text-dark-600';
@@ -179,8 +216,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         return <User className={className} />;
       case 'agent':
         return <Terminal className={className} />;
-      default:
-        return <ModelMark seed={source.label} />;
+      case 'ollama':
+        return providerIcon('ollama', source.label);
+      case 'plugin':
+        return providerIcon(source.models[0]?.pluginId, source.label);
     }
   };
 
@@ -454,7 +493,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     const runtimeModelName = selectedOption?.name ?? modelValue;
     closeSelector();
 
-    if (!ollamaEnabled) {
+    if (!ollamaEnabled || runtimeModelName === AUTO_CHAT_MODEL) {
       onModelChange({
         target: { value: selectedValue },
       } as React.ChangeEvent<HTMLSelectElement>);
@@ -550,6 +589,13 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     size: 'sm' | 'md' = 'sm'
   ): React.ReactNode => {
     const box = size === 'md' ? 'h-6 w-6 rounded-md' : 'h-4 w-4 rounded-sm';
+    if (model.name === AUTO_CHAT_MODEL)
+      return (
+        <Sparkles
+          className={cn(box, 'shrink-0 text-primary-600 dark:text-primary-400')}
+          aria-hidden='true'
+        />
+      );
     // An administrator-set picture stands in for the generic provider icon.
     const picture = modelMetadata[modelVisibilityKey(model)]?.avatar;
     if (picture && !model.isPersona) {
@@ -601,10 +647,11 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     const seed = model.isPlugin
       ? parts.vendor || model.pluginName || model.pluginId || parts.name
       : parts.vendor || parts.name;
-    return <ModelMark seed={seed} size={size} />;
+    return providerIcon(model.isPlugin ? model.pluginId : 'ollama', seed, size);
   };
 
   const getModelLabel = (model: OllamaModel) => {
+    if (model.name === AUTO_CHAT_MODEL) return autoLabel;
     const named = modelMetadata[modelVisibilityKey(model)]?.label;
     if (named && !model.isPersona) {
       return named;
@@ -772,7 +819,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         models: preview.visible,
         total: matches.length,
         hidden: preview.hidden,
-        showHeader: combinedView,
       };
     })
     .filter(group => group.models.length > 0);
@@ -780,6 +826,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     key: source.key,
     label: source.label,
     count: matches.length,
+    icon:
+      source.kind === 'ollama' || source.kind === 'plugin'
+        ? sourceIcon(source)
+        : undefined,
   }));
 
   const showAllInSource = (key: string) => {
@@ -952,10 +1002,11 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                       onChange={e => setSearchTerm(e.target.value)}
                       onKeyDown={event => {
                         if (tab !== 'installed') return;
-                        const first =
-                          dialogRef.current?.querySelector<HTMLButtonElement>(
+                        const first = Array.from(
+                          dialogRef.current?.querySelectorAll<HTMLButtonElement>(
                             '[data-testid="model-selector-option"]'
-                          );
+                          ) ?? []
+                        ).find(row => row.getClientRects().length > 0);
                         if (event.key === 'ArrowDown' && first) {
                           event.preventDefault();
                           first.focus();
@@ -992,7 +1043,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                       aria-pressed={tab === 'installed'}
                     >
                       <HardDrive className='h-4 w-4 inline me-1.5' />
-                      {t('modelSelector.installed')}
+                      {t('settings.plugins.providers')}
                     </button>
                     <button
                       onClick={() => {
@@ -1040,6 +1091,21 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                 <InstalledModelsTab
                   key={currentSource}
                   groups={visibleGroups}
+                  autoOption={
+                    autoModel &&
+                    modelMatchesSearch(
+                      autoModel,
+                      { label: autoLabel },
+                      searchTerm,
+                      autoLabel
+                    )
+                      ? {
+                          value: getModelValue(autoModel),
+                          label: autoLabel,
+                          icon: getModelIcon(autoModel, 'md'),
+                        }
+                      : undefined
+                  }
                   selectedModel={selectedModel}
                   showImageGen={showImageGen && combinedView}
                   getModelValue={getModelValue}
@@ -1109,7 +1175,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         className='hidden'
         tabIndex={-1}
       >
-        {models.map(model => (
+        {selectableModels.map(model => (
           <option
             key={`${model.isLegacySelection ? 'legacy' : model.isPersona ? 'persona' : model.isPlugin ? 'plugin' : 'ollama'}:${model.pluginId || ''}:${getModelValue(model)}`}
             value={getModelValue(model)}

@@ -41,6 +41,9 @@ an unrelated protocol.
 
 ## Open Provider Connections
 
+Enter provider credentials manually. Libre WebUI disables browser autofill in
+provider settings and keeps saved sign-in autofill available on the login form.
+
 1. Sign in and open **Settings > Plugins**.
 2. Search the provider list in the left pane.
 3. Select a provider to review its active state and effective model catalog.
@@ -78,21 +81,35 @@ above.
 
 ## Codex (ChatGPT Sign-In)
 
-The bundled **Codex (ChatGPT)** provider needs no API key. When the server has
-a Codex CLI sign-in (`codex login` as the server's operating-system user), the
-provider appears to administrators, offering GPT-6.2 Astra (`gpt-6.2-astra`),
-GPT-6.2 Sol (`gpt-6.2-sol`), GPT-6 Astra, GPT-6.1 Sol (`gpt-6.1-sol`), GPT-6.1
-Terra (`gpt-6.1-terra`), GPT-6 Sol, GPT-6 Luna, GPT-5.6 Sol, Terra, Luna,
-GPT-5.5, and GPT-5.3 Codex Spark through the ChatGPT session, subject to the
-signed-in account's model access. Access tokens are read from the
-CLI's own `auth.json`, refreshed through the same OAuth client the CLI uses, and
-written back so the CLI keeps working; token values never appear in logs.
+The bundled **Codex (ChatGPT)** provider needs no API key and uses ChatGPT
+subscriptions separately from metered **OpenAI GPT** API keys (`sk-...`):
 
-Because the requests are made by the backend — never from inside a task
-container — these models also power Work with the normal sandboxed tool loop.
-The provider is administrator-only since every call spends the server owner's
-ChatGPT subscription. Hide it entirely with `CODEX_OAUTH_MODELS_ENABLED=false`,
-or point at a different sign-in with `CODEX_HOME`.
+- **Interactive Multi-Account ChatGPT OAuth**: Open
+  `Settings → Plugins → Codex (ChatGPT) → Provider accounts` and click **Add or
+  manage ChatGPT accounts** (also available inside the account selector when
+  configuring a connection). Libre WebUI starts an official PKCE loopback
+  OAuth flow (`http://localhost:1455/auth/callback` by default, configurable
+  via `CODEX_OAUTH_CALLBACK_HOST` / `CODEX_OAUTH_CALLBACK_PORT`) and opens the
+  OpenAI sign-in page so you complete login, MFA, and consent directly. Tokens
+  stay AES-256-GCM encrypted on the server and are never shown in responses,
+  logs, or the UI. Re-authenticating the same ChatGPT identity updates the
+  existing record without duplicating accounts, and switching defaults requires
+  explicit confirmation.
+- **Follow Codex CLI Login (optional)**: When a server-local Codex CLI session
+  exists (`~/.codex/auth.json` or `CODEX_HOME/auth.json`), administrators and
+  solo deployments can choose **Follow Codex CLI login**, which displays the
+  currently signed-in CLI account and pins each run to the CLI session captured
+  when the run starts.
+- **Models, Usage & Rate Limits**: The bundled provider exposes GPT-6.2 Astra
+  (`gpt-6.2-astra`), GPT-6.2 Sol (`gpt-6.2-sol`), GPT-6 Astra, GPT-6.1 Sol
+  (`gpt-6.1-sol`), GPT-6.1 Terra (`gpt-6.1-terra`), GPT-6 Sol, GPT-6 Luna,
+  GPT-5.6 Sol, Terra, Luna, GPT-5.5, and GPT-5.3 Codex Spark. Libre WebUI
+  tracks reported ChatGPT usage windows (`wham/usage` and `x-codex-*` headers)
+  per account without fabricating missing values or spilling exhausted accounts
+  onto sibling accounts.
+- Hide the provider completely with `CODEX_OAUTH_MODELS_ENABLED=false` (required
+  in `team` mode where node-local Codex CLI state cannot be used across durable
+  workers).
 
 ## Amazon Bedrock
 
@@ -474,6 +491,48 @@ in Provider connections. Activate the provider, select **Refresh models**, and
 then choose its provider-qualified model in Chat. Work can also use it when the
 model reliably supports tool calling.
 
+## OAuth Accounts vs API-Key Plugins
+
+Libre WebUI separates subscription OAuth credentials from metered API keys:
+
+- **Settings → Accounts (`Tài khoản`)** manages multi-account OAuth, CLI-delegated, and snapshot providers matching CC Switch's Auth Center:
+  - **Codex (ChatGPT)** (`codex-oauth`) — PKCE loopback sign-in on `http://localhost:1455/auth/callback` plus optional administrator-only **Follow Codex CLI login** (`~/.codex/auth.json`).
+  - **Claude (Claude Code)** (`claude-oauth`) — CLI-delegated sign-in (`claude auth login --claudeai`), isolated per-account `CLAUDE_CONFIG_DIR`, `/usage` quota parsing, local `~/.claude` import, and headless CLI Chat (`CLAUDE_CLI_PATH` override supported).
+  - **Antigravity (`agy`)** (`antigravity-oauth`) — CLI-delegated sign-in (`agy acp --login`), `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, isolated `--gemini-dir`/`--app-data-dir`, 5-bucket `/usage` quotas, local snapshot import, and headless CLI Chat (`AGY_CLI_PATH` override supported).
+  - **GitHub Copilot** (`github-copilot`) — GitHub OAuth Device Flow + automatic short-lived Copilot session token refresh and quota snapshots (`/copilot_internal/user`).
+  - **Gemini CLI (OAuth)** (`gemini-oauth`) — Isolated `GEMINI_CLI_HOME` profile login/import (`~/.gemini/oauth_creds.json`) and `gemini` CLI execution (`GEMINI_CLI_PATH`, `GEMINI_LOCAL_DIR`).
+  - **xAI (Grok OAuth)** (`xai-oauth`) — OIDC discovery + OAuth Device Flow (`auth.x.ai`).
+  - **Kimi Code (OAuth)** (`kimi-oauth`) — OAuth Device Flow for **Mainland CN** (`auth.kimi.com`) and **Global** (`auth.kimi.ai`) regions + usage quota tracking.
+  - **DeepSeek (OAuth)** (`deepseek-oauth`) — PKCE S256 loopback against DeepSeek Platform (`auth-api/v0/dsh/auth_init|auth_exchange`) and wallet balance monitoring.
+  - **Qoder (OAuth)** (`qoder-oauth`) — Region-aware **Global** (`qoder` / `QODER_CONFIG_DIR`) and **Mainland CN** (`qodercn` / `QODERCN_CONFIG_DIR`) CLI login & status sync.
+  - **CodeBuddy (OAuth)** (`codebuddy-oauth`) — Local credential snapshot import (`CODEBUDDY_AUTH_DIR`) and read-only billing quota checks strictly on allowlisted Tencent Cloud CodeBuddy domains (never rotates client refresh tokens).
+  - **WorkBuddy (Desktop)** (`workbuddy-account`) — Local WorkBuddy desktop snapshot import (`WORKBUDDY_AUTH_DIR`, `WORKBUDDY_DATA_DIR`), preserving `$wbEncrypted` opaque envelopes untouched.
+  - _One-Click CLI Installation & Docker vs. Native Host note_: Pure-HTTP providers (`codex-oauth`, `github-copilot`, `xai-oauth`, `kimi-oauth`, `deepseek-oauth`) run directly inside standard Docker images. For CLI-backed providers (`claude-oauth`, `antigravity-oauth`, `gemini-oauth`, `qoder-oauth`, `codebuddy-oauth`), when a CLI binary is not yet detected in the runtime, administrators can click **Install `<cli>`** directly in **Settings → Accounts** to download, cryptographically verify (SHA256/SHA512), and extract the official CLI into persistent `<DATA_DIR>/cli-tools/` inside the container or host without modifying images (opt out with `CLI_AUTO_INSTALL_ENABLED=false`).
+- **Settings → Plugins** focuses on API-key and custom providers (OpenAI API, Anthropic Claude API, Gemini API, DeepSeek API, Kimi Code API key, etc.).
+
+## Multi-Account Registry, Isolation & Quota Pools
+
+Libre WebUI supports multiple independent accounts per provider via **Settings → Accounts** (for OAuth), **Settings → Plugins** (for API keys), and `/api/provider-accounts`:
+
+- **Billing & Plan Separation**: Each account declares both an authentication
+  mechanism (`api_key`, `oauth`, `device_login`, `local_cli`, `gateway`) and an
+  explicit billing boundary (`cli_subscription`, `api_usage`, `local`,
+  `gateway`), keeping subscription CLI plans separated from metered pay-as-you-go
+  API keys.
+- **Account Operations & 10-Minute Auto-Sync**: Add accounts through official OAuth flows (without copying tokens manually), switch the default account manually without new logins overriding the active default, or delete credentials. The backend scheduler (`providerAccountAutoSyncService`) refreshes model catalogs and provider quota windows every 10 minutes automatically.
+- **Hierarchical Catalog**: Models synced to an account resolve through a strict
+  hierarchy: `Provider → Account → Model deployment → Reasoning profile → Quota pool`.
+  Canonical model deployment IDs follow `${pluginId}:${accountId}:${modelId}` so
+  identically named models on different accounts or providers never collide.
+- **Account Isolation & Fail-Closed Quotas**: Per-account OAuth token refreshes
+  serialize under an `accountId`-scoped lock without blocking sibling accounts,
+  secrets remain encrypted server-side and bound to the configured upstream routing
+  fingerprint, usage events record `account_id`, errors redact bearer tokens/API
+  keys, and rate-limited or exhausted accounts fail closed with HTTP `429` rather
+  than silently spilling traffic onto another account.
+- **Expiring Credentials**: Accounts with expiring or expired tokens surface
+  warning badges and a **Re-login** action when an OAuth account reports an error or expiration.
+
 ## Troubleshooting
 
 | Symptom                                     | Check                                                                                                                   |
@@ -507,3 +566,35 @@ workflow.
 - [MLX LM on Apple Silicon](./MLX_APPLE_SILICON)
 - [Work: Isolated Workspaces](./WORKSPACES)
 - [Troubleshooting](./TROUBLESHOOTING)
+
+## Auto routing in Chat
+
+When an outdated quota window is the only available Codex route's blocker, Libre can refresh the configured account and retry selection once. A complete provider snapshot replaces the previous Codex windows. Exhausted or restricted quotas still block the route.
+
+**Auto routing** appears above the provider groups in the Chat model picker. Click an open provider header to collapse it, or click a different provider to open that group.
+
+Select **Auto routing** in the Chat model picker to use the current Ollama model list and the PF03 provider/account catalog. The router checks capability, approximate context size, account status, all relevant reported quota windows, and concurrency before ranking candidates. Local models are preferred and are required for private chats and Chat requests with retrieved document context. Remote routes require fresh, measured quota, use the configured default account unless an account was explicitly pinned, and preserve the last compatible subscription route in the session. Normal execution still checks the selected account and acquires its concurrency slot when one is configured. If no route qualifies, Chat returns an error so the user can try again after quota refresh or select a model explicitly.
+
+The routing policy follows the eligibility and deployment-health concepts in [LiteLLM Router](https://github.com/BerriAI/litellm/blob/main/litellm/router.py), the explicit provider ordering in [CC Switch](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/4-proxy/4.3-failover.md), and the task-fit distinction in [RouteLLM](https://github.com/lm-sys/RouteLLM).
+
+### Knowledge profiles
+
+The model catalog groups rows by provider. Within each provider, stars put visible models first and hidden models appear at the bottom. The chat model picker and Auto Routing exclude hidden models, including for administrators.
+
+After enabling Web Search, an administrator can turn on **Automatically hide retired or superseded models**. Auto Routing selects a model to summarize public evidence without requiring fresh quota measurements for this background task. Execution still enforces provider restrictions and rate limits. Libre reviews connected models for a confirmed shutdown or a same-tier replacement within the same provider with an official description of the upgrade and comparable published prices. For Codex, a newer model in the same named tier qualifies when the official credit rates are lower. For standard local Qwen models, Libre compares versions with the same size or variant tag. Evidence must match the billing channel and the exact model IDs. Replacement deployments must cover the original capabilities and context for the configured accounts. Open a hidden model's profile to see the supporting sources. Use the eye button to keep a model visible, or turn off automatic hiding to restore the automatically hidden entries without changing manual hides.
+
+Automatic review uses recognized official sources for the bundled OpenAI, Anthropic, Gemini, DeepSeek, Mistral, and xAI connections. Local models, custom providers, and gateway prices are excluded. A replacement decision expires after 14 days without renewed evidence.
+
+An administrator can open **Settings → Models**, edit a catalog entry, and enter comma-separated strengths and weaknesses. Use terms that describe the tasks and language the exact model was trained or tested on. For example, a private fine-tune can list `pháp luật Việt Nam, hợp đồng lao động` as strengths. These declarations describe fit. To measure Vietnamese legal reasoning, benchmark the exact checkpoint against a source such as [VLegal-Bench](https://github.com/CMC-OPENAI/VLegal-Bench). Public [Qwen3 results](https://arxiv.org/abs/2505.09388) apply only to the evaluated checkpoints.
+
+Auto adds up to 45 points for the closest matching strength and deducts up to 20 for the closest matching weakness. The calculation uses sparse cosine similarity over normalized words and word pairs from the current request and the catalog phrases. It runs locally after the capability and quota checks. The existing preference for eligible local models still takes priority.
+
+The catalog includes profiles for the exact bundled Codex model IDs described by public [OpenAI model documentation](https://developers.openai.com/api/docs/guides/model-selection). These profiles retain their source links. The Auto Routing evaluator receives public search excerpts for catalog entries, and Web Search receives model identifiers. The background sweep reviews up to three identities per cycle and keeps previously saved profiles. Local checkpoints use the Ollama digest to detect changed weights. An entry without matching public evidence earns zero knowledge points unless curated manually. AI-generated profiles are interpretations of public evidence, and a benchmark link alone does not establish that a private fine-tune was evaluated.
+
+## Setup Assistant
+
+**Auto routing** is the default for new Chat, Setup Assistant, Work, Strands, Automations, evaluation runs, and model requests in Channels. It is also the initial choice for the default, vision, and title model settings. Saved selections and an operator's explicit default model take precedence. Work and Strands choose a local model with tool support. Automatic OCR chooses a local vision model. In Channels, use the assistant button to request a reply with the selected model. In Arena, choose a second model to compare with Auto.
+
+Open **Setup Assistant** from Home or the new tab menu. Use the model picker beside Send to choose a model. Enabled OAuth providers appear in chat pickers when their account is usable. Auto routing can use a connected provider when it finds an eligible route. Avoid pasting passwords, tokens, or API keys into chat.
+
+Describe what you want to change in natural language. The assistant can ask for clarification and use earlier turns to interpret your answer. It applies supported language, theme, and chat display changes immediately and offers **Undo**. It can also open common settings pages and start sign-in for Antigravity, Claude, Gemini, and Codex. Select the sign-in button in chat to open the provider's authorization page. For Antigravity, Libre can install the CLI first if the administrator has enabled installation. If Google gives you an authorization code or callback URL, paste it into the pending sign-in form in Accounts.

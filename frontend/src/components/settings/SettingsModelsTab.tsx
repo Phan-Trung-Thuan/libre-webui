@@ -26,9 +26,8 @@ import {
   chatModelSelectionKeyForModels,
   findChatModelForSelection,
   withUnavailableChatModel,
+  withAutoChatModel,
 } from '@/utils/chatModelSelection';
-import { SettingsModelCatalog } from '@/components/settings/SettingsModelCatalog';
-import { useAuthStore } from '@/store/authStore';
 import {
   modelDisplayName,
   modelOptionLabel,
@@ -81,9 +80,6 @@ export function SettingsModelsTab({
   onAutoTitleTaskModelChange,
   onVisionModelChange,
 }: SettingsModelsTabProps) {
-  const { user, systemInfo } = useAuthStore();
-  const isSettingsAdmin =
-    user?.role === 'admin' || systemInfo?.requiresAuth === false;
   const { t } = useTranslation();
   const defaultModelId = useId();
   const systemMessageId = useId();
@@ -95,7 +91,10 @@ export function SettingsModelsTab({
     providerType: selectedProviderType,
     providerId: selectedProviderId,
   };
-  const selectorModels = withUnavailableChatModel(models, selectedSelection);
+  const selectorModels = withUnavailableChatModel(
+    withAutoChatModel(models),
+    selectedSelection
+  );
   const selectedModelKey = selectedModel
     ? chatModelSelectionKeyForModels(selectorModels, selectedSelection)
     : '';
@@ -294,12 +293,6 @@ export function SettingsModelsTab({
           </div>
         </div>
       </div>
-
-      {isSettingsAdmin && (
-        <div className='rounded-lg border border-gray-200 dark:border-dark-300 bg-white dark:bg-dark-100 p-4'>
-          <SettingsModelCatalog />
-        </div>
-      )}
     </div>
   );
 }

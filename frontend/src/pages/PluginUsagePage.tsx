@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { Button, PageHeader, PageShell } from '@/components/ui';
 import { CostGovernancePanel } from '@/components/CostGovernancePanel';
+import { ProviderQuotaDashboard } from '@/components/usage/ProviderQuotaDashboard';
 import { pluginApi, type PluginUsageAnalytics } from '@/utils/api';
 import { cn } from '@/utils';
 import { UsageChart, type ChartMetric } from '@/components/usage/UsageChart';
@@ -1225,6 +1226,10 @@ const PluginUsagePage: React.FC = () => {
           </p>
         </div>
       )}
+
+      <div className='mt-4'>
+        <ProviderQuotaDashboard />
+      </div>
     </PageShell>
   );
 };

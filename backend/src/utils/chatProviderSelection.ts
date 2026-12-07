@@ -25,6 +25,8 @@ export interface QualifiedChatProviderSelection {
   providerId?: string;
 }
 
+export const AUTO_CHAT_MODEL = 'libre:auto';
+
 export class ChatProviderSelectionError extends Error {
   constructor(message: string) {
     super(message);

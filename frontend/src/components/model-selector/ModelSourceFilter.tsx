@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/utils';
 
@@ -24,6 +24,7 @@ export const ALL_SOURCES = 'all';
 export interface ModelSourceChip {
   key: string;
   label: string;
+  icon?: ReactNode;
   /** Models in the source that match the current search. */
   count: number;
 }
@@ -100,6 +101,7 @@ export function ModelSourceFilter({
               chip.count === 0 && !checked && 'opacity-50'
             )}
           >
+            {chip.icon}
             <span className='whitespace-nowrap'>{chip.label}</span>
             <span
               className={cn(

@@ -15,15 +15,23 @@
  * limitations under the License.
  */
 
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronRight, Cpu, ImageIcon, Plus } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  ImageIcon,
+  Plus,
+} from 'lucide-react';
 import type { OllamaModel } from '@/types';
 import { cn } from '@/utils';
 import type { ModelGroup } from './types';
 
 interface InstalledModelsTabProps {
   groups: ModelGroup[];
+  autoOption?: { value: string; label: string; icon: ReactNode };
   selectedModel: string;
   showImageGen: boolean;
   getModelValue: (model: OllamaModel) => string;
@@ -39,7 +47,7 @@ interface InstalledModelsTabProps {
 }
 
 const ROW_SELECTOR =
-  '[data-testid="model-selector-option"], [data-testid="model-selector-show-all"]';
+  '[data-testid="model-selector-option"], [data-testid="model-selector-show-all"], [data-testid="model-selector-provider"]';
 
 /** Up and Down walk the rows, so the list works without a pointer. */
 function moveRowFocus(
@@ -49,7 +57,7 @@ function moveRowFocus(
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   const rows = Array.from(
     event.currentTarget.querySelectorAll<HTMLButtonElement>(ROW_SELECTOR)
-  );
+  ).filter(row => row.getClientRects().length > 0);
   const index = rows.indexOf(document.activeElement as HTMLButtonElement);
   if (index === -1) return;
   event.preventDefault();
@@ -63,6 +71,7 @@ function moveRowFocus(
 
 export function InstalledModelsTab({
   groups,
+  autoOption,
   selectedModel,
   showImageGen,
   getModelValue,
@@ -76,24 +85,86 @@ export function InstalledModelsTab({
   onExitTop,
 }: InstalledModelsTabProps) {
   const { t } = useTranslation();
+  const listId = useId();
+  const [expandedKey, setExpandedKey] = useState<string | null>();
+  const selectedGroup = groups.find(group =>
+    group.models.some(model => getModelValue(model) === selectedModel)
+  );
+  const unboundModel =
+    selectedGroup?.kind === 'legacy'
+      ? selectedGroup.models.find(
+          model => getModelValue(model) === selectedModel
+        )
+      : undefined;
+  const availableGroup =
+    unboundModel &&
+    groups.find(
+      group =>
+        group.kind !== 'legacy' &&
+        group.kind !== 'unavailable' &&
+        group.models.some(model => model.name === unboundModel.name)
+    );
+  const activeKey =
+    expandedKey === null
+      ? null
+      : groups.some(group => group.key === expandedKey)
+        ? expandedKey
+        : (availableGroup || selectedGroup || groups[0])?.key;
 
   return (
     <div
       className='scroll-region min-h-0 flex-1 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-dark-400'
       onKeyDown={event => moveRowFocus(event, onExitTop)}
     >
-      {groups.length > 0 ? (
-        groups.map(group => (
-          <div key={group.key} data-testid='model-selector-group'>
-            {group.showHeader && (
-              <div className='sticky top-0 z-1 flex items-center gap-2 border-b border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-500 dark:border-dark-400 dark:bg-dark-300 dark:text-gray-400'>
-                {group.icon}
-                <span className='min-w-0 truncate'>{group.label}</span>
-                <span className='font-normal tabular-nums text-gray-400 dark:text-dark-500'>
-                  {group.total}
-                </span>
-              </div>
-            )}
+      {autoOption && (
+        <button
+          type='button'
+          data-testid='model-selector-option'
+          data-model-value={autoOption.value}
+          aria-pressed={selectedModel === autoOption.value}
+          onClick={() => onModelSelect(autoOption.value)}
+          className={cn(
+            'flex w-full items-center gap-3 border-b border-gray-200 bg-white px-3 py-2 text-start text-sm font-medium text-gray-900 hover:bg-gray-50 focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500/50 dark:border-dark-300 dark:bg-dark-100 dark:text-gray-100 dark:hover:bg-dark-200',
+            selectedModel === autoOption.value &&
+              'bg-primary-50 dark:bg-primary-900/30'
+          )}
+        >
+          {autoOption.icon}
+          <span className='min-w-0 flex-1 truncate'>{autoOption.label}</span>
+          {selectedModel === autoOption.value && (
+            <Check
+              aria-hidden='true'
+              className='h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400'
+            />
+          )}
+        </button>
+      )}
+      {groups.map((group, index) => (
+        <div key={group.key} data-testid='model-selector-group'>
+          <button
+            type='button'
+            data-testid='model-selector-provider'
+            aria-expanded={group.key === activeKey}
+            aria-controls={`${listId}-${index}`}
+            onClick={() =>
+              setExpandedKey(activeKey === group.key ? null : group.key)
+            }
+            className='sticky top-0 z-1 flex w-full items-center gap-2 border-b border-gray-200 bg-gray-100 px-3 py-2 text-start text-xs font-semibold text-gray-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 dark:border-dark-400 dark:bg-dark-300 dark:text-gray-400'
+          >
+            {group.icon}
+            <span className='min-w-0 truncate'>{group.label}</span>
+            <span className='font-normal tabular-nums text-gray-400 dark:text-dark-500'>
+              {group.total}
+            </span>
+            <ChevronDown
+              aria-hidden='true'
+              className={cn(
+                'ms-auto h-3.5 w-3.5 shrink-0',
+                group.key === activeKey && 'rotate-180'
+              )}
+            />
+          </button>
+          <div id={`${listId}-${index}`} hidden={group.key !== activeKey}>
             {group.models.map(model => {
               const modelValue = getModelValue(model);
               const subLabel = getModelSubLabel(model, group);
@@ -177,8 +248,9 @@ export function InstalledModelsTab({
               </button>
             )}
           </div>
-        ))
-      ) : (
+        </div>
+      ))}
+      {!groups.length && !autoOption && (
         <div className='px-4 py-8 text-center text-gray-500 dark:text-gray-400'>
           <Cpu className='h-8 w-8 mx-auto mb-2 text-gray-300 dark:text-gray-600' />
           <p className='text-sm'>{t('models.noModelsFound')}</p>

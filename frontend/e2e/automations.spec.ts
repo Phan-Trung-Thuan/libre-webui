@@ -168,6 +168,7 @@ test('automations list their schedule and create from the modal', async ({
   // Create a new automation.
   await page.getByTestId('automation-new').click();
   await expect(page.getByTestId('automation-modal')).toBeVisible();
+  await expect(page.locator('#automation-model')).toHaveValue('libre:auto');
   await page.getByTestId('automation-name').fill('Weekly review');
   await page
     .getByTestId('automation-instructions')

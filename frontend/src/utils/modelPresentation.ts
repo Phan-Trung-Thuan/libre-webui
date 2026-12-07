@@ -19,6 +19,7 @@ import type { TFunction } from 'i18next';
 import type { OllamaModel } from '@/types';
 import { modelNameParts } from './modelNames';
 import { modelVisibilityKey } from './modelVisibility';
+import { AUTO_CHAT_MODEL } from './chatModelSelection';
 
 export function modelDisplayName(model: OllamaModel): string {
   if (model.isLegacySelection) return model.name;
@@ -42,6 +43,7 @@ export function modelOptionLabel(
   t: TFunction,
   style: 'parentheses' | 'separator' = 'parentheses'
 ): string {
+  if (model.name === AUTO_CHAT_MODEL) return t('autoRouting.model');
   const name = modelDisplayName(model);
   const provider = modelProviderLabel(model, t);
   const unavailable = model.isUnavailable ? t('modelSelector.unavailable') : '';

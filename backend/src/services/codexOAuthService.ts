@@ -31,9 +31,9 @@ const logger = createLogger('codex-oauth');
  * Token values are never logged.
  */
 
-const OAUTH_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
+export const CODEX_OAUTH_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
 /** Overridable for tests only; production always talks to auth.openai.com. */
-const oauthTokenUrl = (): string =>
+export const getCodexOAuthTokenUrl = (): string =>
   process.env.CODEX_OAUTH_TOKEN_URL || 'https://auth.openai.com/oauth/token';
 /** Refresh slightly early so an in-flight request never carries a dead token. */
 const EXPIRY_MARGIN_MS = 60_000;
@@ -53,8 +53,50 @@ interface CodexAuthFile {
 
 interface JwtClaims {
   exp?: number;
+  sub?: string;
+  email?: string;
+  name?: string;
   chatgpt_account_id?: string;
-  'https://api.openai.com/auth'?: { chatgpt_account_id?: string };
+  chatgpt_plan_type?: string;
+  chatgpt_user_id?: string;
+  'https://api.openai.com/auth'?: {
+    chatgpt_account_id?: string;
+    chatgpt_plan_type?: string;
+    chatgpt_user_id?: string;
+    user_id?: string;
+  };
+  'https://api.openai.com/profile'?: {
+    email?: string;
+    name?: string;
+  };
+}
+
+export interface CodexTokenIdentity {
+  chatgptAccountId: string | null;
+  subject: string | null;
+  email: string | null;
+  displayName: string | null;
+  planName: string | null;
+  expiresAtMs: number | null;
+  stableIdentityKey: string | null;
+}
+
+export interface CodexCliSessionMetadata {
+  available: boolean;
+  externalAccountId: string | null;
+  email: string | null;
+  displayName: string | null;
+  planName: string | null;
+  expiresAtMs: number | null;
+}
+
+export interface CodexSessionSnapshot {
+  accessToken: string;
+  accountId: string | null;
+  email: string | null;
+  displayName: string | null;
+  planName: string | null;
+  expiresAtMs: number;
 }
 
 const codexEnabled = (): boolean =>
@@ -65,7 +107,7 @@ function authFilePath(): string {
   return path.join(home, 'auth.json');
 }
 
-function decodeJwtClaims(token: string): JwtClaims | null {
+export function decodeJwtClaims(token: string): JwtClaims | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   try {
@@ -84,10 +126,102 @@ function accountIdFromClaims(claims: JwtClaims | null): string | undefined {
   );
 }
 
+const PLAN_LABELS: Readonly<Record<string, string>> = {
+  plus: 'Plus',
+  pro: 'Pro',
+  team: 'Team',
+  enterprise: 'Enterprise',
+  free: 'Free',
+  go: 'Go',
+  edu: 'Edu',
+};
+
+export function normalizeCodexPlanName(
+  raw: string | null | undefined
+): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const normalized = PLAN_LABELS[trimmed.toLowerCase()];
+  if (normalized) return normalized;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+export function extractCodexTokenIdentity(tokens: {
+  accessToken?: string | null;
+  idToken?: string | null;
+  fallbackAccountId?: string | null;
+}): CodexTokenIdentity {
+  const accessClaims = tokens.accessToken
+    ? decodeJwtClaims(tokens.accessToken)
+    : null;
+  const idClaims = tokens.idToken ? decodeJwtClaims(tokens.idToken) : null;
+
+  const chatgptAccountId =
+    accountIdFromClaims(accessClaims) ||
+    accountIdFromClaims(idClaims) ||
+    tokens.fallbackAccountId?.trim() ||
+    null;
+
+  const subject =
+    idClaims?.sub?.trim() ||
+    accessClaims?.sub?.trim() ||
+    accessClaims?.chatgpt_user_id?.trim() ||
+    accessClaims?.['https://api.openai.com/auth']?.chatgpt_user_id?.trim() ||
+    accessClaims?.['https://api.openai.com/auth']?.user_id?.trim() ||
+    idClaims?.chatgpt_user_id?.trim() ||
+    null;
+
+  const email =
+    idClaims?.email?.trim() ||
+    idClaims?.['https://api.openai.com/profile']?.email?.trim() ||
+    accessClaims?.email?.trim() ||
+    accessClaims?.['https://api.openai.com/profile']?.email?.trim() ||
+    null;
+
+  const displayName =
+    idClaims?.name?.trim() ||
+    idClaims?.['https://api.openai.com/profile']?.name?.trim() ||
+    accessClaims?.name?.trim() ||
+    email ||
+    null;
+
+  const rawPlan =
+    accessClaims?.chatgpt_plan_type ||
+    accessClaims?.['https://api.openai.com/auth']?.chatgpt_plan_type ||
+    idClaims?.chatgpt_plan_type ||
+    idClaims?.['https://api.openai.com/auth']?.chatgpt_plan_type ||
+    null;
+  const planName = normalizeCodexPlanName(rawPlan);
+
+  const expiresAtMs =
+    typeof accessClaims?.exp === 'number' && Number.isFinite(accessClaims.exp)
+      ? accessClaims.exp * 1000
+      : null;
+
+  const stableIdentityKey =
+    chatgptAccountId && subject
+      ? `${chatgptAccountId}:${subject}`
+      : chatgptAccountId || subject || (email ? email.toLowerCase() : null);
+
+  return {
+    chatgptAccountId,
+    subject,
+    email,
+    displayName,
+    planName,
+    expiresAtMs,
+    stableIdentityKey,
+  };
+}
+
 export class CodexOAuthService {
   private cachedAccessToken: string | null = null;
   private cachedAccountId: string | undefined;
   private cachedExpiryMs = 0;
+  private cachedEmail: string | null = null;
+  private cachedDisplayName: string | null = null;
+  private cachedPlanName: string | null = null;
   private refreshFlight: {
     controller: AbortController;
     promise: Promise<void>;
@@ -105,6 +239,63 @@ export class CodexOAuthService {
       return Boolean(parsed.tokens?.refresh_token);
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Returns only non-sensitive metadata describing the server's active Codex
+   * CLI session (`~/.codex/auth.json`). Never returns raw tokens.
+   */
+  getCliSessionInfo(): CodexCliSessionMetadata {
+    if (!codexEnabled()) {
+      return {
+        available: false,
+        externalAccountId: null,
+        email: null,
+        displayName: null,
+        planName: null,
+        expiresAtMs: null,
+      };
+    }
+    try {
+      const parsed = JSON.parse(
+        fs.readFileSync(authFilePath(), 'utf8')
+      ) as CodexAuthFile;
+      const hasSession = Boolean(
+        parsed.tokens?.refresh_token || parsed.tokens?.access_token
+      );
+      if (!hasSession) {
+        return {
+          available: false,
+          externalAccountId: null,
+          email: null,
+          displayName: null,
+          planName: null,
+          expiresAtMs: null,
+        };
+      }
+      const identity = extractCodexTokenIdentity({
+        accessToken: parsed.tokens?.access_token,
+        idToken: parsed.tokens?.id_token,
+        fallbackAccountId: parsed.tokens?.account_id,
+      });
+      return {
+        available: true,
+        externalAccountId: identity.chatgptAccountId,
+        email: identity.email,
+        displayName: identity.displayName,
+        planName: identity.planName,
+        expiresAtMs: identity.expiresAtMs,
+      };
+    } catch {
+      return {
+        available: false,
+        externalAccountId: null,
+        email: null,
+        displayName: null,
+        planName: null,
+        expiresAtMs: null,
+      };
     }
   }
 
@@ -134,6 +325,37 @@ export class CodexOAuthService {
     if (!codexEnabled()) return Promise.resolve();
     // Returned as is: callers join the shared refresh without an extra hop.
     return this.ensureValidFor(EXPIRY_MARGIN_MS, signal);
+  }
+
+  /**
+   * Captures a consistent, immutable snapshot of the active Codex CLI session
+   * for the duration of a single run so external CLI switches mid-run never
+   * mix two accounts in one request.
+   */
+  async getFreshSessionSnapshot(
+    signal?: AbortSignal
+  ): Promise<CodexSessionSnapshot> {
+    throwIfAborted(signal);
+    if (!codexEnabled()) {
+      throw new Error('Codex OAuth is disabled on this server.');
+    }
+    if (!this.refreshFlight) {
+      this.loadFromDisk();
+    }
+    await this.ensureValidFor(EXPIRY_MARGIN_MS, signal);
+    if (!this.cachedAccessToken) {
+      throw new Error(
+        'Codex sign-in not found on this server. Run "codex login" as the server user.'
+      );
+    }
+    return {
+      accessToken: this.cachedAccessToken,
+      accountId: this.cachedAccountId ?? null,
+      email: this.cachedEmail,
+      displayName: this.cachedDisplayName,
+      planName: this.cachedPlanName,
+      expiresAtMs: this.cachedExpiryMs,
+    };
   }
 
   /**
@@ -208,12 +430,26 @@ export class CodexOAuthService {
         fs.readFileSync(authFilePath(), 'utf8')
       ) as CodexAuthFile;
       const accessToken = parsed.tokens?.access_token;
-      if (!accessToken) return;
-      const claims = decodeJwtClaims(accessToken);
+      if (!accessToken) {
+        this.cachedAccessToken = null;
+        this.cachedAccountId = undefined;
+        this.cachedExpiryMs = 0;
+        this.cachedEmail = null;
+        this.cachedDisplayName = null;
+        this.cachedPlanName = null;
+        return;
+      }
+      const identity = extractCodexTokenIdentity({
+        accessToken,
+        idToken: parsed.tokens?.id_token,
+        fallbackAccountId: parsed.tokens?.account_id,
+      });
       this.cachedAccessToken = accessToken;
-      this.cachedAccountId =
-        parsed.tokens?.account_id || accountIdFromClaims(claims);
-      this.cachedExpiryMs = claims?.exp ? claims.exp * 1000 : 0;
+      this.cachedAccountId = identity.chatgptAccountId ?? undefined;
+      this.cachedExpiryMs = identity.expiresAtMs ?? 0;
+      this.cachedEmail = identity.email;
+      this.cachedDisplayName = identity.displayName;
+      this.cachedPlanName = identity.planName;
     } catch {
       // Unavailable or unreadable; isAvailable() reports this state.
     }
@@ -237,12 +473,12 @@ export class CodexOAuthService {
     }
 
     const response = await providerRequest({
-      url: oauthTokenUrl(),
+      url: getCodexOAuthTokenUrl(),
       method: 'POST',
       body: new URLSearchParams({
         grant_type: 'refresh_token',
         refresh_token: refreshToken,
-        client_id: OAUTH_CLIENT_ID,
+        client_id: CODEX_OAUTH_CLIENT_ID,
       }).toString(),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       timeoutMs: 30_000,
@@ -259,13 +495,18 @@ export class CodexOAuthService {
       throw new Error('Codex token refresh returned no access token.');
     }
 
-    const claims = decodeJwtClaims(tokens.access_token);
+    const identity = extractCodexTokenIdentity({
+      accessToken: tokens.access_token,
+      idToken: tokens.id_token ?? parsed.tokens?.id_token,
+      fallbackAccountId: parsed.tokens?.account_id,
+    });
     this.cachedAccessToken = tokens.access_token;
-    this.cachedAccountId =
-      accountIdFromClaims(claims) || parsed.tokens?.account_id;
-    this.cachedExpiryMs = claims?.exp
-      ? claims.exp * 1000
-      : Date.now() + (tokens.expires_in ?? 3600) * 1000;
+    this.cachedAccountId = identity.chatgptAccountId ?? undefined;
+    this.cachedExpiryMs =
+      identity.expiresAtMs ?? Date.now() + (tokens.expires_in ?? 3600) * 1000;
+    this.cachedEmail = identity.email;
+    this.cachedDisplayName = identity.displayName;
+    this.cachedPlanName = identity.planName;
 
     const updated: CodexAuthFile = {
       ...parsed,

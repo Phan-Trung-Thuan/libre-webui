@@ -19,6 +19,7 @@ import type {
   ApiResponse,
   ChatGenerationOptions,
   ChatMessage,
+  ChatModelSelection,
   ChatProviderType,
   ChatSession,
   SessionFolder,
@@ -51,6 +52,15 @@ export interface CompactionConfig {
 }
 
 export const chatApi = {
+  planSetup: (
+    selection: ChatModelSelection,
+    messages: Pick<ChatMessage, 'role' | 'content'>[],
+    signal: AbortSignal
+  ): Promise<ApiResponse<{ content: string }>> =>
+    api
+      .post('/chat/setup-assistant', { ...selection, messages }, { signal })
+      .then(res => res.data),
+
   // Sessions
   getSessions: (): Promise<ApiResponse<ChatSession[]>> => {
     // DEMO MODE PATCH: Only use demo sessions if VITE_DEMO_MODE is explicitly 'true'

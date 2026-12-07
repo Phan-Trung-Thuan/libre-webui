@@ -113,6 +113,8 @@ const notifyModelsChanged = (): void => {
 export interface ModelPresentation {
   label?: string;
   avatar?: string;
+  strengths?: string[];
+  weaknesses?: string[];
 }
 
 /** Administrator-managed model catalog: what is hidden, in what order, shown how. */
@@ -121,6 +123,20 @@ export interface ModelCatalogConfig {
   order: string[];
   starred: string[];
   metadata: Record<string, ModelPresentation>;
+  knowledgeResearchStatus?: string | null;
+  knowledgeAutoHide?: boolean;
+  automaticHidden?: Record<string, { replacement?: string; sources: string[] }>;
+  knowledgeProfiles?: Record<
+    string,
+    {
+      strengths: string[];
+      weaknesses: string[];
+      sources: string[];
+      evaluator?: string;
+      checkedAt?: number;
+      fingerprint?: string;
+    }
+  >;
 }
 
 export interface OllamaRuntimeSettings {
@@ -203,7 +219,14 @@ export const ollamaApi = {
   },
 
   setModelVisibility: (
-    update: Partial<ModelCatalogConfig>
+    update: Partial<
+      Omit<
+        ModelCatalogConfig,
+        'knowledgeProfiles' | 'automaticHidden' | 'knowledgeResearchStatus'
+      >
+    > & {
+      restoreAutomatic?: string[];
+    }
   ): Promise<ApiResponse<ModelCatalogConfig>> => {
     if (isDemoMode()) {
       return createDemoResponse({

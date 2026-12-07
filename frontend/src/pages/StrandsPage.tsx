@@ -47,6 +47,7 @@ import strandsApi, {
 } from '@/utils/api/strandsApi';
 import { isHttpError } from '@/utils/api/client';
 import { cn } from '@/utils';
+import { AUTO_CHAT_MODEL } from '@/utils/chatModelSelection';
 
 const errorMessage = (error: unknown, fallback: string): string => {
   if (isHttpError(error)) {
@@ -198,7 +199,7 @@ export default function StrandsPage() {
   const [draft, setDraft] = useState('');
   // The model for the next new session. It is the only choice there is before
   // any session exists, and new sessions inherit it afterwards.
-  const [nextModel, setNextModel] = useState('');
+  const [nextModel, setNextModel] = useState(AUTO_CHAT_MODEL);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<StrandsMessage | null>(null);
@@ -381,6 +382,7 @@ export default function StrandsPage() {
 
   const modelOptions = [
     { value: '', label: t('strands.defaultModel') },
+    { value: AUTO_CHAT_MODEL, label: t('autoRouting.model') },
     ...models.map(model => ({
       value: model.id,
       label: `${model.name} · ${model.providerName}`,
@@ -388,7 +390,10 @@ export default function StrandsPage() {
   ];
   // Keep a saved choice visible even when its provider no longer lists it,
   // instead of silently showing the default.
-  if (selectedModel && !models.some(model => model.id === selectedModel)) {
+  if (
+    selectedModel &&
+    !modelOptions.some(option => option.value === selectedModel)
+  ) {
     modelOptions.push({ value: selectedModel, label: selectedModel });
   }
 

@@ -28,6 +28,7 @@
  */
 
 import type {
+  ChatDocumentAttachment,
   ChatMessage,
   OllamaChatMessage,
   OllamaChatRequest,
@@ -119,6 +120,7 @@ export interface PluginToolLoopOptions {
    */
   approvals?: 'interactive' | 'deny';
   signal?: AbortSignal;
+  createdAttachments?: ChatDocumentAttachment[];
 }
 
 /**
@@ -355,6 +357,9 @@ const executeRoundCall = async (
     argumentsJson: call.arguments,
     sessionId: options.sessionId,
     selection: options.catalog.selection,
+    ...(options.createdAttachments
+      ? { createdAttachments: options.createdAttachments }
+      : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   });
   const executed = finish(

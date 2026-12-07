@@ -23,6 +23,8 @@ import { cn } from '@/utils';
 
 interface GenerationStatsProps {
   statistics: GenerationStatistics;
+  /** Used to estimate token display when a provider omits usage counts. */
+  fallbackContentText?: string;
   /** Whether the detailed breakdown is open; the message row owns it. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -37,6 +39,7 @@ interface GenerationStatsProps {
  */
 export const GenerationStats: React.FC<GenerationStatsProps> = ({
   statistics,
+  fallbackContentText,
   expanded,
   onExpandedChange,
   hideModel = false,
@@ -71,17 +74,50 @@ export const GenerationStats: React.FC<GenerationStatsProps> = ({
     });
   };
 
-  // Calculate some derived metrics
-  const promptTokens = statistics.prompt_eval_count || 0;
-  const generatedTokens = statistics.eval_count || 0;
-  const totalTokens = promptTokens + generatedTokens;
+  const trimmedFallback = fallbackContentText?.trim() ?? '';
+  const estimatedGenerated =
+    trimmedFallback.length > 0
+      ? Math.max(1, Math.ceil(trimmedFallback.length / 4))
+      : 0;
+  const hasReportedEval =
+    typeof statistics.eval_count === 'number' && statistics.eval_count > 0;
+  const hasReportedPrompt =
+    typeof statistics.prompt_eval_count === 'number' &&
+    statistics.prompt_eval_count > 0;
+
+  const promptTokens = hasReportedPrompt ? statistics.prompt_eval_count! : null;
+  const generatedTokens = hasReportedEval
+    ? statistics.eval_count!
+    : estimatedGenerated;
+  const isEstimated = !hasReportedEval && estimatedGenerated > 0;
+  const totalTokens =
+    promptTokens !== null
+      ? promptTokens + generatedTokens
+      : generatedTokens > 0
+        ? generatedTokens
+        : null;
   const totalDuration = formatDuration(statistics.total_duration);
   const tokensPerSecond = formatTokensPerSecond(statistics.tokens_per_second);
+  const formattedGeneratedLabel = isEstimated
+    ? `~${generatedTokens.toLocaleString(i18n.language)}`
+    : generatedTokens.toLocaleString(i18n.language);
 
   const details: Array<[string, string | number]> = [
-    [t('generationStats.promptTokens'), promptTokens],
-    [t('generationStats.generatedTokens'), generatedTokens],
-    [t('generationStats.totalTokens'), totalTokens],
+    [
+      t('generationStats.promptTokens'),
+      promptTokens !== null
+        ? promptTokens.toLocaleString(i18n.language)
+        : t('generationStats.notAvailable'),
+    ],
+    [t('generationStats.generatedTokens'), formattedGeneratedLabel],
+    [
+      t('generationStats.totalTokens'),
+      totalTokens !== null
+        ? isEstimated && promptTokens === null
+          ? `~${totalTokens.toLocaleString(i18n.language)}`
+          : totalTokens.toLocaleString(i18n.language)
+        : t('generationStats.notAvailable'),
+    ],
     [t('generationStats.speed'), tokensPerSecond],
     [
       t('generationStats.promptEval'),
@@ -111,11 +147,13 @@ export const GenerationStats: React.FC<GenerationStatsProps> = ({
         >
           <Info aria-hidden='true' className='h-3 w-3' />
           {t('generationStats.tokenCount', {
-            tokens: generatedTokens.toLocaleString(i18n.language),
+            tokens: formattedGeneratedLabel,
           })}
         </button>
-        <span>{tokensPerSecond}</span>
-        <span>{totalDuration}</span>
+        {Boolean(statistics.tokens_per_second) && (
+          <span>{tokensPerSecond}</span>
+        )}
+        {statistics.total_duration != null && <span>{totalDuration}</span>}
         {statistics.model && !hideModel && (
           <span
             dir='ltr'

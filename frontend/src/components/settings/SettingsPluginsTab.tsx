@@ -44,6 +44,9 @@ import { useTranslation } from 'react-i18next';
 import { PluginVariablesEditor } from '@/components/PluginManager';
 import { Button, EmptyState, LoadingState } from '@/components/ui';
 import { SettingsTabHeader } from './SettingsTabHeader';
+import { ProviderAccountsSection } from './ProviderAccountsSection';
+import { ProviderQuotaDashboard } from '@/components/usage/ProviderQuotaDashboard';
+import { OAUTH_ONLY_PLUGIN_IDS } from '@/utils/providerQuotas';
 import { useAuthStore } from '@/store/authStore';
 import type { Plugin } from '@/types';
 import {
@@ -84,6 +87,7 @@ interface SettingsPluginsTabProps {
   onSaveApiKey: (pluginId: string) => void;
   onDeleteApiKey: (pluginId: string) => void;
   onRefreshModels: (pluginId: string) => void;
+  onOpenAccountsTab?: () => void;
 }
 
 export function SettingsPluginsTab({
@@ -116,6 +120,7 @@ export function SettingsPluginsTab({
   onSaveApiKey,
   onDeleteApiKey,
   onRefreshModels,
+  onOpenAccountsTab,
 }: SettingsPluginsTabProps) {
   const { t } = useTranslation();
   const user = useAuthStore(state => state.user);
@@ -124,20 +129,26 @@ export function SettingsPluginsTab({
     systemInfo?.requiresAuth === false || user?.role === 'admin';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
+  const [showQuotaOverview, setShowQuotaOverview] = useState(false);
   const searchInputId = useId();
+  const apiPlugins = useMemo(
+    () => plugins.filter(plugin => !OAUTH_ONLY_PLUGIN_IDS.has(plugin.id)),
+    [plugins]
+  );
   const filteredPlugins = useMemo(
     () =>
-      plugins.filter(plugin =>
+      apiPlugins.filter(plugin =>
         pluginMatchesProviderSearch(plugin, searchQuery)
       ),
-    [plugins, searchQuery]
+    [apiPlugins, searchQuery]
   );
   const effectiveSelectedPluginId =
-    selectedPluginId && plugins.some(plugin => plugin.id === selectedPluginId)
+    selectedPluginId &&
+    apiPlugins.some(plugin => plugin.id === selectedPluginId)
       ? selectedPluginId
-      : (plugins[0]?.id ?? null);
+      : (apiPlugins[0]?.id ?? null);
   const selectedPlugin =
-    plugins.find(plugin => plugin.id === effectiveSelectedPluginId) ?? null;
+    apiPlugins.find(plugin => plugin.id === effectiveSelectedPluginId) ?? null;
 
   const selectProvider = (pluginId: string) => {
     if (pluginId === effectiveSelectedPluginId) return;
@@ -270,6 +281,27 @@ export function SettingsPluginsTab({
           </div>
         )}
 
+        {onOpenAccountsTab && (
+          <div className='mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs text-gray-600 dark:border-dark-300 dark:bg-dark-50 dark:text-gray-300'>
+            <span>
+              {t('settings.plugins.oauthSeparationHint', {
+                defaultValue:
+                  'Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.',
+              })}
+            </span>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={onOpenAccountsTab}
+            >
+              {t('settings.plugins.openAccountsTab', {
+                defaultValue: 'Open Accounts',
+              })}
+            </Button>
+          </div>
+        )}
+
         <div
           data-testid='provider-workspace'
           className='overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-dark-300 dark:bg-dark-100'
@@ -290,7 +322,7 @@ export function SettingsPluginsTab({
                     })}
                   </h4>
                   <span className='rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-dark-200 dark:text-gray-300'>
-                    {plugins.length}
+                    {apiPlugins.length}
                   </span>
                 </div>
                 <label htmlFor={searchInputId} className='sr-only'>
@@ -319,12 +351,12 @@ export function SettingsPluginsTab({
               {/* Stacked: cap the list. Side by side: fill the column so no
                   dead space collects under it when the detail pane is tall. */}
               <div className='max-h-128 space-y-2 overflow-y-auto p-3 lg:min-h-0 lg:max-h-none lg:flex-1'>
-                {loading && plugins.length === 0 ? (
+                {loading && apiPlugins.length === 0 ? (
                   <LoadingState
                     size='sm'
                     label={t('settings.plugins.loading')}
                   />
-                ) : plugins.length === 0 ? (
+                ) : apiPlugins.length === 0 ? (
                   <EmptyState
                     icon={Puzzle}
                     size='sm'
@@ -447,6 +479,21 @@ export function SettingsPluginsTab({
             </section>
           </div>
         </div>
+
+        <div className='mt-6'>
+          <div className='mb-3 flex justify-end'>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => setShowQuotaOverview(!showQuotaOverview)}
+            >
+              {showQuotaOverview
+                ? t('providerAccounts.hideQuotaOverview')
+                : t('providerAccounts.showQuotaOverview')}
+            </Button>
+          </div>
+          {showQuotaOverview && <ProviderQuotaDashboard compact />}
+        </div>
       </div>
     </div>
   );
@@ -494,7 +541,9 @@ function ProviderDetail({
   onDeleteApiKey,
 }: ProviderDetailProps) {
   const { t } = useTranslation();
-  const requiresApiKey = Boolean(plugin.auth?.header || plugin.auth?.key_env);
+  const requiresApiKey =
+    plugin.id !== 'codex-oauth' &&
+    Boolean(plugin.auth?.header || plugin.auth?.key_env);
   const connectionVariables = getPluginConnectionVariableNames(plugin);
   const visibleVariables = canManagePlugin
     ? plugin.variables || []
@@ -677,6 +726,13 @@ function ProviderDetail({
           )}
         </div>
       )}
+
+      <ProviderAccountsSection
+        key={plugin.id}
+        pluginId={plugin.id}
+        pluginName={plugin.name}
+        pluginModels={catalog.map(entry => entry.id)}
+      />
 
       <ProviderModelCatalog
         catalog={catalog}
