@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "제공자",
     "agent": "에이전트",
@@ -42,7 +72,8 @@
     "home": "홈",
     "more": "많음",
     "reasoning": "추론",
-    "skipToContent": "본문으로 건너뛰기"
+    "skipToContent": "본문으로 건너뛰기",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "웹페이지가 첨부되었습니다",
         "attachFailed": "첨부하지 못했습니다",
         "attachKnowledge": "지식 첨부",
-        "noCollections": "아직 컬렉션이 없습니다 — 설정 → 문서에서 만드세요"
+        "noCollections": "아직 컬렉션이 없습니다 — 설정 → 문서에서 만드세요",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "음성 입력",
       "voiceStop": "듣기 중지",
@@ -350,7 +383,8 @@
       "toolsOff": "이 메시지에서 모델이 도구를 호출하도록 허용",
       "thinkingOn": "사고 켜짐 ({{level}})",
       "thinkingOff": "답하기 전에 생각하기",
-      "thinkingUpdateFailed": "생각 설정을 업데이트하지 못했습니다"
+      "thinkingUpdateFailed": "생각 설정을 업데이트하지 못했습니다",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "새 채팅",
@@ -701,7 +735,8 @@
       "sessions": "세션",
       "apiKeys": "API 키",
       "notifications": "알림",
-      "ollamaDisabled": "관리자가 Ollama를 비활성화했습니다"
+      "ollamaDisabled": "관리자가 Ollama를 비활성화했습니다",
+      "accounts": "Accounts"
     },
     "appearance": {
       "title": "외관",
@@ -924,7 +959,9 @@
         "enterKey": "API 키를 입력하세요"
       },
       "variables": "Variables",
-      "dismissError": "오류 닫기"
+      "dismissError": "오류 닫기",
+      "oauthSeparationHint": "Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.",
+      "openAccountsTab": "Open Accounts"
     },
     "generation": {
       "title": "생성 옵션",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "채널에서 누군가 나를 멘션하면 이메일로 알려줍니다.",
       "emailAutomations": "자동화 실행 결과",
       "emailAutomationsHint": "자동화가 실행될 때마다 성공 여부와 관계없이 결과를 이메일로 보내줍니다."
+    },
+    "accounts": {
+      "title": "OAuth accounts",
+      "description": "Sign in with official OAuth subscription accounts and switch defaults or track quotas for Chat.",
+      "apiKeySeparationHint": "API key providers (OpenAI API, Anthropic Claude, Gemini, DeepSeek) are managed in Plugins.",
+      "openPluginsTab": "Open Plugins",
+      "providersLabel": "OAuth providers",
+      "noProviders": "No OAuth providers available.",
+      "cliInstall": {
+        "installButton": "{{cli}} 설치",
+        "installingButton": "{{cli}} 설치 중...",
+        "installingWithProgress": "{{cli}} 설치 중 ({{percent}}%)",
+        "installSuccess": "{{cli}} 설치 완료",
+        "installFailed": "{{cli}} 설치 실패",
+        "stages": {
+          "starting": "{{cli}} 설치 준비 중...",
+          "fetching_manifest": "최신 {{cli}} 릴리스 확인 중...",
+          "downloading": "{{cli}} 다운로드 중...",
+          "verifying": "{{cli}} 체크섬 및 런타임 확인 중...",
+          "extracting": "{{cli}} 압축 해제 중...",
+          "completed": "{{cli}} 설치 완료",
+          "failed": "{{cli}} 설치 실패"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "다크 모드로 전환",
     "switchToAmoled": "퓨어 블랙 모드로 전환",
     "switchToCelestial": "셀레스티얼 모드로 전환"
+  },
+  "providerAccounts": {
+    "title": "공급자 계정",
+    "subtitle": "{{name}}의 독립 자격 증명, 청구 경계, 모델 배포 및 할당량 풀을 관리합니다.",
+    "addAccount": "계정 추가",
+    "editAccount": "계정 편집",
+    "emptyTitle": "구성된 공급자 계정이 아직 없습니다.",
+    "emptyDescription": "API 사용량, CLI 구독, 로컬 또는 게이트웨이 계정을 분리하여 한도를 구분하고 기본 계정을 안전하게 전환하세요.",
+    "refresh": "새로 고침",
+    "showQuotaOverview": "할당량 요약",
+    "hideQuotaOverview": "할당량 요약 숨기기",
+    "defaultBadge": "기본값",
+    "planLabel": "플랜",
+    "expiryWarning": "토큰이 곧 만료되거나 만료되었습니다. 다시 인증하거나 자격 증명을 업데이트하세요.",
+    "revokedNote": "해지 시 자격 증명이 삭제되었습니다. 다시 연결하려면 새 계정을 만드세요.",
+    "revokeConfirmMessage": "해지하면 암호화된 비밀이 삭제되고 교체될 때까지 실행이 차단됩니다.",
+    "billingGroups": {
+      "cli_subscription": "CLI 구독",
+      "cli_subscription_hint": "구독형 CLI 플랜은 종량제 API 계정과 격리되어 유지됩니다.",
+      "api_usage": "API 사용량 계정",
+      "api_usage_hint": "종량제 자격 증명은 구독과 별도로 추적됩니다.",
+      "local": "로컬 런타임",
+      "local_hint": "로컬 바이너리, 데스크톱 런타임 및 장치 세션.",
+      "gateway": "게이트웨이 및 프록시",
+      "gateway_hint": "워크스페이스 게이트웨이 및 공유 다중 모델 라우터."
+    },
+    "authTypes": {
+      "api_key": "API 키",
+      "oauth": "OAuth",
+      "device_login": "장치 로그인",
+      "local_cli": "로컬 CLI",
+      "gateway": "게이트웨이"
+    },
+    "statuses": {
+      "active": "활성",
+      "disabled": "비활성",
+      "expired": "만료됨",
+      "revoked": "해지됨",
+      "rate_limited": "속도 제한",
+      "error": "오류"
+    },
+    "actions": {
+      "test": "테스트",
+      "testing": "테스트 중",
+      "setDefault": "기본값 설정",
+      "edit": "편집",
+      "revoke": "해지",
+      "confirmRevoke": "해지 확인",
+      "cancelRevoke": "취소",
+      "delete": "삭제",
+      "syncCatalog": "모델 동기화",
+      "manageHierarchy": "모델 및 할당량 풀",
+      "hideHierarchy": "계층 숨기기"
+    },
+    "form": {
+      "displayName": "표시 이름",
+      "displayNamePlaceholder": "예: 개인 Pro CLI 또는 운영 API 키",
+      "authType": "인증 방식",
+      "billingKind": "청구 / 플랜 구분",
+      "planName": "플랜 라벨",
+      "planNamePlaceholder": "예: Plus, Team, Tier 3, Free",
+      "secret": "비밀 / 토큰",
+      "secretPlaceholder": "API 키 또는 액세스 토큰 붙여넣기 (편집 시 비워 두면 유지)",
+      "expiresAt": "토큰 만료 시간 (선택)",
+      "setAsDefault": "이 공급자의 기본 계정으로 설정",
+      "showSecret": "비밀 표시",
+      "hideSecret": "비밀 숨기기",
+      "save": "계정 저장",
+      "create": "계정 생성",
+      "cancel": "취소"
+    },
+    "hierarchy": {
+      "title": "계층형 모델 카탈로그 및 바인딩",
+      "empty": "동기화된 모델 배포가 없습니다. 모델 동기화를 클릭해 정규 ID를 채우세요.",
+      "canonicalId": "정규 ID",
+      "poolBinding": "할당량 풀",
+      "unassignedPool": "미지정",
+      "reasoningProfiles": "추론 프로필"
+    },
+    "pools": {
+      "title": "할당량 풀",
+      "addPool": "할당량 풀 추가 / 업데이트",
+      "poolKey": "풀 키",
+      "displayName": "풀 이름",
+      "scopeKind": "범위",
+      "unit": "단위",
+      "sourceKind": "측정 출처",
+      "concurrencyLimit": "동시성 한도 (선택)",
+      "windowLabel": "창 1 라벨",
+      "windowType": "창 유형",
+      "windowLimit": "한도 (알 수 없으면 비움)",
+      "windowUsed": "사용량 (선택)",
+      "windowRemaining": "잔여량 (선택)",
+      "window2Label": "창 2 라벨 (선택)",
+      "window2Limit": "창 2 한도",
+      "window2Used": "창 2 사용량",
+      "savePool": "할당량 풀 저장",
+      "deletePool": "풀 제거",
+      "attachedDeployments": "{{count}}개 모델",
+      "scopeKinds": {
+        "account": "계정 전체",
+        "shared_models": "모델 간 공유",
+        "model": "단일 모델",
+        "reasoning_profile": "추론 프로필"
+      },
+      "units": {
+        "requests": "요청",
+        "tokens": "토큰",
+        "compute_units": "연산 단위",
+        "credits": "크레딧"
+      },
+      "windowTypes": {
+        "rolling": "이동형",
+        "fixed": "고정형"
+      }
+    },
+    "toast": {
+      "created": "공급자 계정이 생성되었습니다",
+      "updated": "공급자 계정이 업데이트되었습니다",
+      "defaultSwitched": "기본 계정이 전환되었습니다",
+      "revoked": "계정이 해지되고 비밀이 삭제되었습니다",
+      "deleted": "공급자 계정이 삭제되었습니다",
+      "synced": "모델 카탈로그가 동기화되었습니다",
+      "poolSaved": "할당량 풀이 저장되었습니다",
+      "poolDeleted": "할당량 풀이 삭제되었습니다",
+      "bindingUpdated": "배포 바인딩이 업데이트되었습니다",
+      "testPassed": "연결 테스트 성공",
+      "testFailed": "연결 테스트에서 문제가 보고되었습니다",
+      "loadFailed": "공급자 계정을 불러오지 못했습니다",
+      "saveFailed": "공급자 계정을 저장하지 못했습니다"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT는 종량제 API 키(sk-...)를 사용합니다. ChatGPT 구독 로그인 및 할당량 추적을 위해 Codex (ChatGPT)를 구성하세요.",
+    "chatgpt": {
+      "addOrManageButton": "ChatGPT 계정 추가 또는 관리",
+      "selectAccountButton": "계정 선택",
+      "configureConnection": "ChatGPT / Codex 연결 구성",
+      "noTokenCopyHint": "자격 증명은 공식 OpenAI 로그인을 통해 발급되어 서버에서 암호화되며, auth.json이나 토큰을 복사할 필요가 없습니다.",
+      "accountSelectorLabel": "ChatGPT 계정 / 로그인 소스",
+      "selectorPlaceholder": "ChatGPT 계정을 선택하세요...",
+      "noConnectedAccounts": "아직 연결된 ChatGPT 계정이 없습니다.",
+      "followCliLabel": "Codex CLI 로그인 따르기",
+      "followCliActiveHint": "활성 CLI 계정: {{account}}",
+      "followCliUnavailable": "서버에서 활성 Codex CLI 세션을 찾을 수 없습니다.",
+      "openLoginPage": "로그인 페이지 열기",
+      "cancelLogin": "로그인 취소",
+      "retryLogin": "다시 시도",
+      "reloginAction": "다시 로그인",
+      "pendingHint": "열린 브라우저 탭에서 로그인, MFA 및 동의를 완료하세요. 기본값 설정을 확인하기 전까지 현재 기본 계정은 유지됩니다.",
+      "completedHint": "{{account}} 연결이 완료되어 양식에 선택되었습니다. 전환하려면 기본값 설정을 클릭하세요.",
+      "toastCompleted": "ChatGPT 계정이 연결되었습니다",
+      "startFailed": "ChatGPT 로그인 흐름을 시작할 수 없습니다",
+      "selectAccountRequired": "먼저 ChatGPT 계정을 선택하거나 로그인하세요.",
+      "sessionStatus": {
+        "pending": "ChatGPT 권한 부여 대기 중...",
+        "completed": "ChatGPT 권한 부여 완료",
+        "cancelled": "ChatGPT 로그인이 취소되었습니다",
+        "failed": "ChatGPT 권한 부여 실패",
+        "expired": "ChatGPT 로그인 세션이 만료되었습니다"
+      }
+    },
+    "autoSyncNote": "Auto-syncs models & quotas every 10 min.",
+    "oauth": {
+      "addAccountButton": "Add {{name}} account",
+      "regionLabel": "Region",
+      "deviceCodeInstruction": "Enter this code on the provider verification page:",
+      "codeCopied": "Verification code copied",
+      "toastCompleted": "Signed in to {{name}} account successfully.",
+      "cliPasteInstructions": "브라우저에서 로그인을 완료한 후 아래에 인증 코드 또는 콜백 URL을 붙여넣으세요.",
+      "pasteCodePlaceholder": "인증 코드 또는 콜백 URL 붙여넣기",
+      "submitCode": "제출",
+      "submittingCode": "제출 중...",
+      "importLocalAction": "로컬 세션 가져오기",
+      "importingLocal": "가져오는 중...",
+      "importLocalSuccess": "{{name}} 계정을 가져왔습니다"
+    }
+  },
+  "quotaDashboard": {
+    "title": "공급자 할당량 대시보드",
+    "subtitle": "모든 계정과 고유 할당량 풀의 통합 보기입니다. 공유 풀은 중복 계산 없이 한 번만 집계됩니다.",
+    "refresh": "새로 고침",
+    "loading": "할당량 풀 불러오는 중…",
+    "loadFailed": "할당량 대시보드를 불러오지 못했습니다",
+    "empty": "추적 중인 할당량 풀이 없습니다. 계정을 추가하거나 요청을 실행하세요.",
+    "expiryAlertTitle": "계정 자격 증명 확인 필요",
+    "expiryAlertBody": "{{name}} ({{plugin}}) 상태가 {{status}}입니다.",
+    "filters": {
+      "all": "모든 계정",
+      "cli_subscription": "CLI 구독",
+      "api_usage": "API 사용",
+      "local": "로컬",
+      "gateway": "게이트웨이"
+    },
+    "summary": {
+      "uniquePools": "고유 풀",
+      "available": "사용 가능",
+      "nearLimit": "한도 임박",
+      "exhaustedOrRestricted": "소진 / 제한됨",
+      "unknownSource": "알 수 없는 한도",
+      "unitTotals": "단위별 중복 제거 합계",
+      "knownOfTotal": "{{total}}개 중 {{known}}개 풀이 한도를 보고함"
+    },
+    "poolStatus": {
+      "available": "사용 가능",
+      "near_limit": "한도 임박",
+      "exhausted": "소진됨",
+      "restricted": "제한됨",
+      "unknown": "알 수 없음"
+    },
+    "source": {
+      "measured": "실측",
+      "estimated": "추정",
+      "unknown": "알 수 없음"
+    },
+    "pool": {
+      "sharedCount": "{{count}}개 배포에서 공유",
+      "reasoningCount": "{{count}}개 추론 프로필",
+      "concurrency": "동시성: {{active}} / {{limit}}",
+      "unknownLimit": "한도 알 수 없음 (보고되지 않음)",
+      "usedOfLimit": "사용 {{used}} / {{limit}}",
+      "remainingLabel": "남음: {{remaining}}",
+      "resetsAt": "초기화 {{time}}",
+      "updatedAt": "업데이트 {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "이 PDF는 여기서 검토할 수 있습니다. Word 문서로 변환한 뒤 요청하신 내용을 수정할까요?",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

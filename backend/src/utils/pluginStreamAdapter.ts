@@ -353,9 +353,17 @@ function parseResponsesUsage(value: unknown): PluginStreamUsage | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const usage = value as Record<string, unknown>;
   const promptTokens =
-    typeof usage.input_tokens === 'number' ? usage.input_tokens : undefined;
+    typeof usage.input_tokens === 'number'
+      ? usage.input_tokens
+      : typeof usage.prompt_tokens === 'number'
+        ? usage.prompt_tokens
+        : undefined;
   const completionTokens =
-    typeof usage.output_tokens === 'number' ? usage.output_tokens : undefined;
+    typeof usage.output_tokens === 'number'
+      ? usage.output_tokens
+      : typeof usage.completion_tokens === 'number'
+        ? usage.completion_tokens
+        : undefined;
   const totalTokens =
     typeof usage.total_tokens === 'number'
       ? usage.total_tokens
@@ -428,6 +436,7 @@ export async function* streamOpenAIResponsesResponse(
   let toolCallOrder = 0;
   let responseStateDropped = false;
   let invalidToolCallState = false;
+  let lastObservedUsage: PluginStreamUsage | undefined;
 
   const responseOutputContent = (output: unknown): string => {
     if (!Array.isArray(output)) return '';
@@ -704,6 +713,21 @@ export async function* streamOpenAIResponsesResponse(
         }
         const payload = parsedPayload as Record<string, unknown>;
 
+        const inlineUsage = parseResponsesUsage(
+          payload.usage ??
+            (payload.response &&
+            typeof payload.response === 'object' &&
+            !Array.isArray(payload.response)
+              ? (payload.response as Record<string, unknown>).usage
+              : undefined)
+        );
+        if (inlineUsage) {
+          lastObservedUsage = {
+            ...lastObservedUsage,
+            ...inlineUsage,
+          };
+        }
+
         const providerError = pluginStreamError(payload);
         if (providerError) {
           throw new Error(`Plugin API error: ${providerError}`);
@@ -800,7 +824,8 @@ export async function* streamOpenAIResponsesResponse(
 
         if (
           eventType === 'response.completed' ||
-          eventType === 'response.incomplete'
+          eventType === 'response.incomplete' ||
+          eventType === 'response.done'
         ) {
           const responseRecord =
             payload.response &&
@@ -865,7 +890,9 @@ export async function* streamOpenAIResponsesResponse(
               if (suffix) yield { type: 'content', content: suffix };
             }
           }
-          const usage = parseResponsesUsage(responseRecord?.usage);
+          const usage =
+            parseResponsesUsage(responseRecord?.usage ?? payload.usage) ??
+            lastObservedUsage;
           const incompleteDetails =
             responseRecord?.incomplete_details &&
             typeof responseRecord.incomplete_details === 'object' &&
@@ -891,7 +918,7 @@ export async function* streamOpenAIResponsesResponse(
     }
 
     for (const chunk of emitTerminalChunks(
-      undefined,
+      lastObservedUsage,
       'incomplete:stream_ended'
     )) {
       yield chunk;

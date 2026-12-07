@@ -26,11 +26,67 @@
  */
 
 import { createLogger } from '../utils/logger.js';
-import { getSystemSetting, setSystemSetting } from './systemSettingsService.js';
+import {
+  getSystemSetting,
+  getSystemSettings,
+  setSystemSetting,
+  setSystemSettings,
+} from './systemSettingsService.js';
 
 const logger = createLogger('services:model-visibility');
 
 export const MODEL_VISIBILITY_KEY = 'model_visibility';
+const AUTO_HIDDEN_KEY = 'model_visibility_automatic';
+const KEEP_VISIBLE_KEY = 'model_visibility_keep_visible';
+const AUTO_HIDE_ENABLED_KEY = 'model_visibility_automatic_enabled';
+
+export interface AutomaticModelHide {
+  replacement?: string;
+  sources: string[];
+  expiresAt?: number;
+}
+
+export async function getAutomaticModelHideEnabled(): Promise<boolean> {
+  return (await getSystemSetting(AUTO_HIDE_ENABLED_KEY)) === 'true';
+}
+
+export async function setAutomaticModelHideEnabled(
+  enabled: unknown
+): Promise<void> {
+  if (typeof enabled !== 'boolean')
+    throw new Error('Invalid automatic model visibility setting.');
+  await setSystemSetting(AUTO_HIDE_ENABLED_KEY, JSON.stringify(enabled));
+}
+
+export async function getAutomaticModelHides(
+  includeOverrides = false
+): Promise<Record<string, AutomaticModelHide>> {
+  const values = await getSystemSettings([
+    AUTO_HIDDEN_KEY,
+    KEEP_VISIBLE_KEY,
+    AUTO_HIDE_ENABLED_KEY,
+  ]);
+  if (!includeOverrides && values[AUTO_HIDE_ENABLED_KEY] !== 'true') return {};
+  const decisions: Record<string, AutomaticModelHide> = JSON.parse(
+    values[AUTO_HIDDEN_KEY] ?? '{}'
+  );
+  if (includeOverrides) return decisions;
+  const keep: string[] = JSON.parse(values[KEEP_VISIBLE_KEY] ?? '[]');
+  return Object.fromEntries(
+    Object.entries(decisions).filter(
+      ([key, decision]) =>
+        !keep.includes(key) &&
+        (decision.expiresAt === undefined || decision.expiresAt > Date.now())
+    )
+  );
+}
+
+export async function saveAutomaticModelHides(
+  decisions: Record<string, AutomaticModelHide>
+): Promise<void> {
+  normalizeHiddenModels(Object.keys(decisions));
+  await setSystemSetting(AUTO_HIDDEN_KEY, JSON.stringify(decisions));
+}
 
 /** Upper bound on stored hidden keys, keeping the setting row bounded. */
 export const MODEL_VISIBILITY_MAX_KEYS = 5000;
@@ -42,15 +98,19 @@ const MODEL_KEY_MAX_CHARS = 512;
  * The hidden model keys, or [] when nothing is hidden. Fails open: an
  * unreadable or corrupted setting must never blank every model picker.
  */
-export async function getHiddenModels(): Promise<string[]> {
+export async function getHiddenModels(
+  includeAutomatic = true
+): Promise<string[]> {
   try {
     const raw = await getSystemSetting(MODEL_VISIBILITY_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw ?? '[]');
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const manual = parsed.filter(
       (key): key is string => typeof key === 'string' && key.length > 0
     );
+    if (!includeAutomatic) return manual;
+    const automatic = await getAutomaticModelHides().catch(() => ({}));
+    return [...new Set([...manual, ...Object.keys(automatic)])];
   } catch (error) {
     logger.warn(
       'Could not read model visibility; treating every model as visible:',
@@ -90,10 +150,37 @@ export function normalizeHiddenModels(keys: unknown): string[] {
 }
 
 /** Persists the hidden-model set and returns the normalized list. */
-export async function setHiddenModels(keys: string[]): Promise<string[]> {
+export async function setHiddenModels(
+  keys: string[],
+  restoreAutomatic: unknown = []
+): Promise<string[]> {
   const normalized = normalizeHiddenModels(keys);
-  await setSystemSetting(MODEL_VISIBILITY_KEY, JSON.stringify(normalized));
-  return normalized;
+  const restored = normalizeHiddenModels(restoreAutomatic);
+  const automatic = await getAutomaticModelHides();
+  const previous = await getSystemSetting(KEEP_VISIBLE_KEY);
+  const keep: string[] = JSON.parse(previous ?? '[]');
+  const shownAutomaticallyHidden = restored.filter(
+    key =>
+      !normalized.includes(key) &&
+      Object.prototype.hasOwnProperty.call(automatic, key)
+  );
+  const manual = await getHiddenModels(false);
+  await setSystemSettings({
+    [MODEL_VISIBILITY_KEY]: JSON.stringify(
+      normalized.filter(
+        key =>
+          !Object.prototype.hasOwnProperty.call(automatic, key) ||
+          manual.includes(key)
+      )
+    ),
+    [KEEP_VISIBLE_KEY]: JSON.stringify(
+      normalizeHiddenModels([
+        ...keep.filter(key => !normalized.includes(key)),
+        ...shownAutomaticallyHidden,
+      ])
+    ),
+  });
+  return getHiddenModels();
 }
 
 export const MODEL_ORDER_KEY = 'model_order';
@@ -111,6 +198,23 @@ export interface ModelMetadata {
   label?: string;
   /** Data URL for the model's picture. Empty means the provider default. */
   avatar?: string;
+  strengths?: string[];
+  weaknesses?: string[];
+}
+
+export function normalizeKnowledgeTerms(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > 24 ||
+    value.some(term => typeof term !== 'string' || term.length > 100)
+  ) {
+    throw new Error(
+      'Expected at most 24 phrases of up to 100 characters each.'
+    );
+  }
+  return [
+    ...new Set((value as string[]).map(term => term.trim()).filter(Boolean)),
+  ];
 }
 
 /**
@@ -246,7 +350,10 @@ export function normalizeModelMetadata(
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       throw new Error(`Metadata for ${key} must be an object.`);
     }
-    const { label, avatar } = raw as { label?: unknown; avatar?: unknown };
+    const { label, avatar, strengths, weaknesses } = raw as Record<
+      string,
+      unknown
+    >;
     const entry: ModelMetadata = {};
     if (label !== undefined) {
       if (typeof label !== 'string') {
@@ -282,7 +389,22 @@ export function normalizeModelMetadata(
       }
     }
     // An entry stripped back to nothing is a reset, not a stored blank.
-    if (entry.label || entry.avatar) normalized[key.trim()] = entry;
+    if (strengths !== undefined)
+      entry.strengths = normalizeKnowledgeTerms(strengths);
+    if (weaknesses !== undefined)
+      entry.weaknesses = normalizeKnowledgeTerms(weaknesses);
+    if (
+      entry.label ||
+      entry.avatar ||
+      entry.strengths?.length ||
+      entry.weaknesses?.length
+    )
+      Object.defineProperty(normalized, key.trim(), {
+        value: entry,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
   }
   return normalized;
 }

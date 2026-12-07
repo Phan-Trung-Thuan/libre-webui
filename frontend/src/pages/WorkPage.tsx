@@ -62,6 +62,7 @@ import type { OllamaModel, ThinkingPreference } from '@/types';
 import { cn, formatRelativeTime } from '@/utils';
 import { preferencesApi, workApi } from '@/utils/api';
 import { clearWorkDraft, clearWorkTaskDrafts } from '@/utils/workDrafts';
+import { AUTO_CHAT_MODEL, withAutoChatModel } from '@/utils/chatModelSelection';
 import { workStatusPresentation } from '@/utils/workStatus';
 import { workStatusAnnouncement } from '@/utils/workAnnouncements';
 import { announce } from '@/components/ui/liveAnnouncerStore';
@@ -171,14 +172,20 @@ export default function WorkPage() {
   } = useWorkStore();
   const models = useMemo(
     () =>
-      chatModels.filter(
-        model =>
-          !model.isPersona &&
-          // Agent CLIs run on the host as the server user; Work only offers
-          // models that stay inside its sandboxed runtime.
-          !model.isAgent &&
-          workModel(model.name) &&
-          (!model.isPlugin || Boolean(model.pluginId))
+      withAutoChatModel(
+        chatModels.filter(
+          model =>
+            !model.isPersona &&
+            // Agent CLIs run on the host as the server user; Work only offers
+            // models that stay inside its sandboxed runtime.
+            !model.isAgent &&
+            workModel(model.name) &&
+            (!model.isPlugin || Boolean(model.pluginId))
+        )
+      ).sort(
+        (a, b) =>
+          Number(a.name === AUTO_CHAT_MODEL) -
+          Number(b.name === AUTO_CHAT_MODEL)
       ),
     [chatModels]
   );
@@ -199,9 +206,11 @@ export default function WorkPage() {
             ...selection,
             key: workModelSelectionKey(selection),
             label:
-              model.isPlugin && model.pluginName
-                ? `${model.name} · ${model.pluginName}`
-                : model.name,
+              model.name === AUTO_CHAT_MODEL
+                ? t('autoRouting.model')
+                : model.isPlugin && model.pluginName
+                  ? `${model.name} · ${model.pluginName}`
+                  : model.name,
             remote:
               model.isPlugin ||
               normalized.endsWith(':cloud') ||
@@ -209,7 +218,7 @@ export default function WorkPage() {
           },
         ];
       }),
-    [models]
+    [models, t]
   );
   // The agent CLIs Chat lists, run inside the task's sandbox under the same
   // logins. Agents that cannot run stay visible with the reason.
@@ -606,18 +615,7 @@ export default function WorkPage() {
     ? (draftBaseModel ?? draftModel)
     : chatStrandsSelected
       ? chatStrandsModel?.option
-      : (modelOptions.find(
-          model =>
-            model.model === chatSelectedModel &&
-            (chatSelectedProviderType === 'plugin'
-              ? model.providerType === 'plugin' &&
-                model.providerId === chatSelectedProviderId
-              : chatSelectedProviderType === 'agent'
-                ? model.providerType === 'agent' &&
-                  model.providerId === chatSelectedProviderId &&
-                  !model.unavailable
-                : model.providerType === 'ollama')
-        ) ??
+      : (modelOptions.find(model => model.model === AUTO_CHAT_MODEL) ??
         modelOptions.find(model => !model.unavailable) ??
         modelOptions[0]);
   const freshEngine =

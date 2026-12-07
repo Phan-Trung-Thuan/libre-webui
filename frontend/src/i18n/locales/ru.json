@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "Провайдер",
     "agent": "Агент",
@@ -42,7 +72,8 @@
     "home": "Главная",
     "more": "Больше",
     "reasoning": "Рассуждение",
-    "skipToContent": "Перейти к содержимому"
+    "skipToContent": "Перейти к содержимому",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "Веб-страница прикреплена",
         "attachFailed": "Не удалось прикрепить",
         "attachKnowledge": "Прикрепить знания",
-        "noCollections": "Коллекций пока нет — создайте в Настройках → Документы"
+        "noCollections": "Коллекций пока нет — создайте в Настройках → Документы",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "Голосовой ввод",
       "voiceStop": "Остановить прослушивание",
@@ -350,7 +383,8 @@
       "toolsOff": "Разрешить модели вызывать инструменты в этом сообщении",
       "thinkingOn": "Рассуждение включено ({{level}})",
       "thinkingOff": "Рассуждать перед ответом",
-      "thinkingUpdateFailed": "Не удалось обновить настройку рассуждений"
+      "thinkingUpdateFailed": "Не удалось обновить настройку рассуждений",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "Новый чат",
@@ -701,7 +735,8 @@
       "sessions": "Сеансы",
       "apiKeys": "API-ключи",
       "notifications": "Уведомления",
-      "ollamaDisabled": "Ollama отключён администратором"
+      "ollamaDisabled": "Ollama отключён администратором",
+      "accounts": "Accounts"
     },
     "appearance": {
       "title": "Внешний вид",
@@ -924,7 +959,9 @@
         "enterKey": "Пожалуйста, введите API-ключ"
       },
       "variables": "Variables",
-      "dismissError": "Скрыть ошибку"
+      "dismissError": "Скрыть ошибку",
+      "oauthSeparationHint": "Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.",
+      "openAccountsTab": "Open Accounts"
     },
     "generation": {
       "title": "Параметры генерации",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "Присылать письмо, когда кто-то упоминает меня в канале.",
       "emailAutomations": "Результаты автоматизаций",
       "emailAutomationsHint": "Присылать письмо с результатом каждого запуска автоматизации — успешного или нет."
+    },
+    "accounts": {
+      "title": "OAuth accounts",
+      "description": "Sign in with official OAuth subscription accounts and switch defaults or track quotas for Chat.",
+      "apiKeySeparationHint": "API key providers (OpenAI API, Anthropic Claude, Gemini, DeepSeek) are managed in Plugins.",
+      "openPluginsTab": "Open Plugins",
+      "providersLabel": "OAuth providers",
+      "noProviders": "No OAuth providers available.",
+      "cliInstall": {
+        "installButton": "Установить {{cli}}",
+        "installingButton": "Установка {{cli}}...",
+        "installingWithProgress": "Установка {{cli}} ({{percent}}%)",
+        "installSuccess": "{{cli}} успешно установлен",
+        "installFailed": "Не удалось установить {{cli}}",
+        "stages": {
+          "starting": "Подготовка к установке {{cli}}...",
+          "fetching_manifest": "Проверка последней версии {{cli}}...",
+          "downloading": "Загрузка {{cli}}...",
+          "verifying": "Проверка контрольной суммы {{cli}}...",
+          "extracting": "Распаковка {{cli}}...",
+          "completed": "{{cli}} успешно установлен",
+          "failed": "Не удалось установить {{cli}}"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "Переключить на тёмную тему",
     "switchToAmoled": "Переключить на чисто чёрную тему",
     "switchToCelestial": "Переключить на небесную тему"
+  },
+  "providerAccounts": {
+    "title": "Учётные записи провайдеров",
+    "subtitle": "Управляйте независимыми учётными данными, границами биллинга, развёртываниями моделей и пулами квот для {{name}}.",
+    "addAccount": "Добавить аккаунт",
+    "editAccount": "Изменить аккаунт",
+    "emptyTitle": "Учётные записи провайдеров пока не настроены.",
+    "emptyDescription": "Добавьте изолированные аккаунты API-оплаты, CLI-подписки, локальные или шлюз-аккаунты для разделения лимитов и безопасного переключения.",
+    "refresh": "Обновить",
+    "showQuotaOverview": "Обзор квот",
+    "hideQuotaOverview": "Скрыть обзор квот",
+    "defaultBadge": "По умолчанию",
+    "planLabel": "Тариф",
+    "expiryWarning": "Срок действия токена истекает или истёк. Пройдите повторную аутентификацию или обновите данные.",
+    "revokedNote": "Учётные данные удалены при отзыве. Создайте новый аккаунт для переподключения.",
+    "revokeConfirmMessage": "Отзыв удаляет зашифрованные секреты и безопасно блокирует выполнение до замены.",
+    "billingGroups": {
+      "cli_subscription": "CLI-подписки",
+      "cli_subscription_hint": "Подписочные CLI-тарифы изолированы от API-аккаунтов с оплатой за использование.",
+      "api_usage": "Аккаунты API-оплаты",
+      "api_usage_hint": "Учётные данные с оплатой по факту отслеживаются отдельно от подписок.",
+      "local": "Локальные среды",
+      "local_hint": "Локальные исполняемые файлы, настольные среды и сеансы устройств.",
+      "gateway": "Шлюзы и прокси",
+      "gateway_hint": "Шлюзы рабочего пространства и объединённые маршрутизаторы."
+    },
+    "authTypes": {
+      "api_key": "API-ключ",
+      "oauth": "OAuth",
+      "device_login": "Вход устройства",
+      "local_cli": "Локальный CLI",
+      "gateway": "Шлюз"
+    },
+    "statuses": {
+      "active": "Активен",
+      "disabled": "Отключён",
+      "expired": "Истёк",
+      "revoked": "Отозван",
+      "rate_limited": "Ограничен",
+      "error": "Ошибка"
+    },
+    "actions": {
+      "test": "Проверить",
+      "testing": "Проверка",
+      "setDefault": "Сделать основным",
+      "edit": "Изменить",
+      "revoke": "Отозвать",
+      "confirmRevoke": "Подтвердить отзыв",
+      "cancelRevoke": "Отмена",
+      "delete": "Удалить",
+      "syncCatalog": "Синхронизировать модели",
+      "manageHierarchy": "Модели и пулы квот",
+      "hideHierarchy": "Скрыть иерархию"
+    },
+    "form": {
+      "displayName": "Отображаемое имя",
+      "displayNamePlaceholder": "напр., Личный Pro CLI или Прод API-ключ",
+      "authType": "Способ аутентификации",
+      "billingKind": "Разделение биллинга / тарифа",
+      "planName": "Название тарифа",
+      "planNamePlaceholder": "напр., Plus, Team, Tier 3, Free",
+      "secret": "Секрет / токен",
+      "secretPlaceholder": "Вставьте API-ключ или токен (оставьте пустым при редактировании, чтобы сохранить текущий)",
+      "expiresAt": "Срок действия токена (необязательно)",
+      "setAsDefault": "Назначить основным аккаунтом этого провайдера",
+      "showSecret": "Показать секрет",
+      "hideSecret": "Скрыть секрет",
+      "save": "Сохранить аккаунт",
+      "create": "Создать аккаунт",
+      "cancel": "Отмена"
+    },
+    "hierarchy": {
+      "title": "Иерархический каталог моделей и привязки",
+      "empty": "Для этого аккаунта ещё не синхронизированы модели. Нажмите «Синхронизировать модели».",
+      "canonicalId": "Канонический ID",
+      "poolBinding": "Пул квот",
+      "unassignedPool": "Не назначен",
+      "reasoningProfiles": "Профили рассуждений"
+    },
+    "pools": {
+      "title": "Пулы квот",
+      "addPool": "Добавить / обновить пул",
+      "poolKey": "Ключ пула",
+      "displayName": "Название пула",
+      "scopeKind": "Область",
+      "unit": "Единица",
+      "sourceKind": "Источник замеров",
+      "concurrencyLimit": "Лимит параллельности (необязательно)",
+      "windowLabel": "Метка окна 1",
+      "windowType": "Тип окна",
+      "windowLimit": "Лимит (пусто, если неизвестен)",
+      "windowUsed": "Использовано (необязательно)",
+      "windowRemaining": "Осталось (необязательно)",
+      "window2Label": "Метка окна 2 (необязательно)",
+      "window2Limit": "Лимит окна 2",
+      "window2Used": "Использовано окно 2",
+      "savePool": "Сохранить пул",
+      "deletePool": "Удалить пул",
+      "attachedDeployments": "{{count}} моделей",
+      "scopeKinds": {
+        "account": "Весь аккаунт",
+        "shared_models": "Общий для моделей",
+        "model": "Одна модель",
+        "reasoning_profile": "Профиль рассуждений"
+      },
+      "units": {
+        "requests": "Запросы",
+        "tokens": "Токены",
+        "compute_units": "Вычисл. единицы",
+        "credits": "Кредиты"
+      },
+      "windowTypes": {
+        "rolling": "Скользящее",
+        "fixed": "Фиксированное"
+      }
+    },
+    "toast": {
+      "created": "Аккаунт провайдера создан",
+      "updated": "Аккаунт провайдера обновлён",
+      "defaultSwitched": "Основной аккаунт обновлён",
+      "revoked": "Аккаунт отозван, секрет удалён",
+      "deleted": "Аккаунт провайдера удалён",
+      "synced": "Каталог моделей синхронизирован",
+      "poolSaved": "Пул квот сохранён",
+      "poolDeleted": "Пул квот удалён",
+      "bindingUpdated": "Привязка развёртывания обновлена",
+      "testPassed": "Проверка подключения успешна",
+      "testFailed": "При проверке подключения выявлена проблема",
+      "loadFailed": "Не удалось загрузить аккаунты провайдеров",
+      "saveFailed": "Не удалось сохранить аккаунт провайдера"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT использует ключи API с оплатой по факту (sk-...). Для подписок ChatGPT и квот настройте Codex (ChatGPT).",
+    "chatgpt": {
+      "addOrManageButton": "Добавить или управлять аккаунтами ChatGPT",
+      "selectAccountButton": "Выбрать аккаунт",
+      "configureConnection": "Настройка подключения ChatGPT / Codex",
+      "noTokenCopyHint": "Учётные данные получаются через официальный вход OpenAI и шифруются на сервере без копирования auth.json и токенов.",
+      "accountSelectorLabel": "Аккаунт ChatGPT / источник входа",
+      "selectorPlaceholder": "Выберите аккаунт ChatGPT...",
+      "noConnectedAccounts": "Подключённых аккаунтов ChatGPT пока нет.",
+      "followCliLabel": "Следовать сессии Codex CLI",
+      "followCliActiveHint": "Активный аккаунт CLI: {{account}}",
+      "followCliUnavailable": "Активная сессия Codex CLI на сервере не обнаружена.",
+      "openLoginPage": "Открыть страницу входа",
+      "cancelLogin": "Отменить вход",
+      "retryLogin": "Повторить",
+      "reloginAction": "Войти снова",
+      "pendingHint": "Завершите вход, MFA и подтверждение в открытой вкладке. Аккаунт по умолчанию изменится только после нажатия По умолчанию.",
+      "completedHint": "Аккаунт {{account}} подключён и выбран в форме. Нажмите По умолчанию, чтобы переключиться на него.",
+      "toastCompleted": "Аккаунт ChatGPT подключён",
+      "startFailed": "Не удалось запустить поток входа ChatGPT",
+      "selectAccountRequired": "Сначала выберите или подключите аккаунт ChatGPT.",
+      "sessionStatus": {
+        "pending": "Ожидание авторизации ChatGPT...",
+        "completed": "Авторизация ChatGPT завершена",
+        "cancelled": "Вход в ChatGPT отменён",
+        "failed": "Ошибка авторизации ChatGPT",
+        "expired": "Срок действия сессии входа ChatGPT истёк"
+      }
+    },
+    "autoSyncNote": "Auto-syncs models & quotas every 10 min.",
+    "oauth": {
+      "addAccountButton": "Add {{name}} account",
+      "regionLabel": "Region",
+      "deviceCodeInstruction": "Enter this code on the provider verification page:",
+      "codeCopied": "Verification code copied",
+      "toastCompleted": "Signed in to {{name}} account successfully.",
+      "cliPasteInstructions": "Завершите вход в браузере, затем вставьте код авторизации или URL обратного вызова ниже.",
+      "pasteCodePlaceholder": "Вставьте код авторизации или URL callback",
+      "submitCode": "Отправить",
+      "submittingCode": "Отправка...",
+      "importLocalAction": "Импортировать локальную сессию",
+      "importingLocal": "Импорт...",
+      "importLocalSuccess": "Аккаунт {{name}} импортирован"
+    }
+  },
+  "quotaDashboard": {
+    "title": "Панель квот провайдеров",
+    "subtitle": "Единый обзор всех аккаунтов и уникальных пулов квот. Общие пулы учитываются один раз без двойного подсчёта.",
+    "refresh": "Обновить",
+    "loading": "Загрузка пулов квот…",
+    "loadFailed": "Не удалось загрузить панель квот",
+    "empty": "Пулы квот пока не отслеживаются. Добавьте аккаунты провайдеров или выполните запрос.",
+    "expiryAlertTitle": "Требуется внимание к учётным данным",
+    "expiryAlertBody": "{{name}} ({{plugin}}) имеет статус {{status}}.",
+    "filters": {
+      "all": "Все аккаунты",
+      "cli_subscription": "CLI-подписки",
+      "api_usage": "Оплата API",
+      "local": "Локальные",
+      "gateway": "Шлюз"
+    },
+    "summary": {
+      "uniquePools": "Уникальные пулы",
+      "available": "Доступно",
+      "nearLimit": "Близко к лимиту",
+      "exhaustedOrRestricted": "Исчерпано / ограничено",
+      "unknownSource": "Неизвестные лимиты",
+      "unitTotals": "Дедуплицированные итоги по единицам",
+      "knownOfTotal": "{{known}} из {{total}} пулов сообщают лимиты"
+    },
+    "poolStatus": {
+      "available": "Доступно",
+      "near_limit": "Близко к лимиту",
+      "exhausted": "Исчерпано",
+      "restricted": "Ограничено",
+      "unknown": "Неизвестно"
+    },
+    "source": {
+      "measured": "Измерено",
+      "estimated": "Оценка",
+      "unknown": "Неизвестно"
+    },
+    "pool": {
+      "sharedCount": "Общий для {{count}} моделей",
+      "reasoningCount": "{{count}} профилей рассуждений",
+      "concurrency": "Параллельность: {{active}} / {{limit}}",
+      "unknownLimit": "Лимит неизвестен (не сообщён)",
+      "usedOfLimit": "Использовано {{used}} / {{limit}}",
+      "remainingLabel": "Осталось: {{remaining}}",
+      "resetsAt": "Сброс {{time}}",
+      "updatedAt": "Обновлено {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "Я могу просмотреть этот PDF здесь. Хотите, чтобы я преобразовал его в документ Word и внёс в него запрошенные изменения?",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

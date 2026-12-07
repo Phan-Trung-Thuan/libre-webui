@@ -910,15 +910,25 @@ export class WorkAgentService {
     };
     try {
       task = await workTaskService.requireTaskRecord(taskId, userId);
-      const run = await workTaskService.getRun(runId);
-      if (!run || run.taskId !== taskId) {
+      const storedRun = await workTaskService.getRun(runId);
+      if (!storedRun || storedRun.taskId !== taskId) {
         throw new WorkNotFoundError('Work run not found.');
       }
       // A cancel request can arrive in the microtask gap between persisting a
       // queued run and starting its executor. Never revive a terminal run.
-      if (run.status !== 'queued') {
+      if (storedRun.status !== 'queued') {
         return;
       }
+      const run = {
+        ...storedRun,
+        model: await workModelProviderService.resolveAutoModel(
+          storedRun.model,
+          storedRun,
+          userId,
+          controller.signal
+        ),
+      };
+      await this.throwIfCancelled(runId, controller);
       await workTaskService.updateRun(runId, 'preparing', { started: true });
       await workTaskService.updateTaskStatus(taskId, 'preparing');
       await workEventService.publish(

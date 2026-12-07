@@ -46,6 +46,10 @@ export type {
 export { chatApi } from './api/chatApi';
 export type { CompactionConfig } from './api/chatApi';
 export { documentsApi, embeddingApi } from './api/documentsApi';
+export {
+  documentReviewApi,
+  type OpenDocumentPreviewParams,
+} from './api/documentReviewApi';
 export { notesApi } from './api/notesApi';
 export { accessApi } from './api/accessApi';
 export { calendarApi } from './api/calendarApi';
@@ -129,6 +133,7 @@ export type {
   ToolServerView,
 } from './api/toolsApi';
 export { pluginApi } from './api/pluginApi';
+export { providerAccountsApi } from './api/providerAccountsApi';
 export type {
   PluginUsageAnalytics,
   PluginVariableValue,

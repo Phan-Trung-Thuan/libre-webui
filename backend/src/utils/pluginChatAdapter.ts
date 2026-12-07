@@ -928,6 +928,9 @@ function buildPluginChatRequest(
           stream: codexEndpoint ? true : params.shouldStream,
           stateScope: providerStateScope,
           reasoningEffort: reasoningEffortFor(plugin, model, options.think),
+          reasoningSummary:
+            codexEndpoint &&
+            normalizeThinkingPreference(options.think) !== false,
           ...(options.tools?.length
             ? { tools: toOpenAICompatibleTools(options.tools) }
             : {}),

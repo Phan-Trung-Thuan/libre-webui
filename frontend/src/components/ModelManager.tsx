@@ -56,6 +56,7 @@ import { HuggingFaceSection } from './model-manager/HuggingFaceSection';
 import { LocalModelsSection } from './model-manager/LocalModelsSection';
 import { ModelLibrarySection } from './model-manager/ModelLibrarySection';
 import { PullModelSection } from './model-manager/PullModelSection';
+import { SettingsModelCatalog } from './settings/SettingsModelCatalog';
 import {
   BulkOperationsSection,
   type BulkModelUpdateProgress,
@@ -750,6 +751,12 @@ export const ModelManager: React.FC<ModelManagerProps> = ({
           </div>
         </div>
       </div>
+
+      {isSettingsAdmin && (
+        <div className='rounded-2xl border border-gray-200/80 bg-white/60 p-4 dark:border-white/10 dark:bg-white/3'>
+          <SettingsModelCatalog />
+        </div>
+      )}
 
       <PullModelSection
         expanded={expandedSections.has('pull')}

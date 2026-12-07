@@ -33,6 +33,7 @@ import { isEventOnly, isTriggerValid } from '@/utils/automationSchedule';
 import { workApi } from '@/utils/api';
 import type { WorkPolicy } from '@/types/work';
 import { cn } from '@/utils';
+import { AUTO_CHAT_MODEL } from '@/utils/chatModelSelection';
 import { TriggerEditor } from './TriggerEditor';
 
 interface AutomationModalProps {
@@ -112,7 +113,9 @@ function AutomationModalForm({
     automation?.triggers ??
       initial?.triggers ?? [{ kind: 'daily', hour: 8, minute: 0 }]
   );
-  const [model, setModel] = useState(automation?.model ?? '');
+  const [model, setModel] = useState(
+    automation ? (automation.model ?? '') : AUTO_CHAT_MODEL
+  );
   const [notify, setNotify] = useState<'app' | 'off'>(
     automation?.notify ?? 'app'
   );
@@ -213,7 +216,11 @@ function AutomationModalForm({
       name: name.trim(),
       instructions: instructions.trim(),
       triggers,
-      ...(picked ? { provider: providerOf(picked), model: picked.name } : {}),
+      ...(model === AUTO_CHAT_MODEL
+        ? { provider: 'ollama', model }
+        : picked
+          ? { provider: providerOf(picked), model: picked.name }
+          : {}),
       notify,
       target,
       ...(target === 'work' && workPolicyId ? { workPolicyId } : {}),
@@ -420,6 +427,9 @@ function AutomationModalForm({
                   className={fieldClass}
                 >
                   <option value=''>{t('automations.form.modelAuto')}</option>
+                  <option value={AUTO_CHAT_MODEL}>
+                    {t('autoRouting.model')}
+                  </option>
                   {models.map(item => (
                     <option key={item.name} value={item.name}>
                       {item.name}

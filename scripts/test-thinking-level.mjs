@@ -355,6 +355,15 @@ test('extra high reaches the models documented to take it and asks the rest for 
     build('codex-oauth', 'gpt-5.3-codex-spark', {}, 'responses').reasoning,
     { effort: 'high', summary: 'auto' }
   );
+  assert.deepEqual(
+    build('codex-oauth', 'gpt-6-luna', { think: undefined }, 'responses')
+      .reasoning,
+    { summary: 'auto' }
+  );
+  assert.equal(
+    build('codex-oauth', 'gpt-6-luna', { think: false }, 'responses').reasoning,
+    undefined
+  );
   // An OpenAI-style provider that serves other vendors' models stays at high.
   assert.equal(build('groq', 'openai/gpt-oss-120b').reasoning_effort, 'high');
   // OpenRouter lists xhigh and maps it to each model's nearest level;

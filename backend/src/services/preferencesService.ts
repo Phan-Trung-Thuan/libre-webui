@@ -24,7 +24,11 @@ import {
   EmailNotificationPreferences,
 } from '../types/index.js';
 import { createLogger } from '../utils/logger.js';
-import { normalizeChatProviderSelection } from '../utils/chatProviderSelection.js';
+import { DEFAULT_CHAT_SYSTEM_PROMPT } from '../utils/chatContext.js';
+import {
+  AUTO_CHAT_MODEL,
+  normalizeChatProviderSelection,
+} from '../utils/chatProviderSelection.js';
 import { getDefaultTheme } from './appearanceSettingsService.js';
 import {
   DEFAULT_BACKGROUND_SETTINGS,
@@ -61,14 +65,20 @@ const normalizeEmailNotifications = (
 class PreferencesService {
   private defaultPreferences: UserPreferences = {
     defaultModel: '',
-    visionModel: '',
+    visionModel: AUTO_CHAT_MODEL,
+    visionProviderType: 'ollama',
+    titleSettings: {
+      autoTitle: false,
+      taskModel: AUTO_CHAT_MODEL,
+      taskProviderType: 'ollama',
+    },
     theme: {
       mode: 'dark',
       adaptToAccent: false,
       accent: 'blue',
       customAccent: '#2563eb',
     },
-    systemMessage: 'You are a helpful assistant.',
+    systemMessage: DEFAULT_CHAT_SYSTEM_PROMPT,
     generationOptions: {
       // Core parameters
       temperature: 0.8,
@@ -193,12 +203,46 @@ class PreferencesService {
   }
 
   private mergeWithDefaults(preferences: UserPreferences): UserPreferences {
+    const defaultModel =
+      preferences.defaultModel || instanceDefaultModel() || AUTO_CHAT_MODEL;
+    const visionModel = preferences.visionModel ?? AUTO_CHAT_MODEL;
+    const titleModel = preferences.titleSettings?.taskModel || AUTO_CHAT_MODEL;
     return {
       ...this.defaultPreferences,
       ...preferences,
       // An operator-provided model (for example from `ollama launch`) fills
       // the slot until the user picks one; a saved choice always wins.
-      defaultModel: preferences.defaultModel || instanceDefaultModel(),
+      defaultModel,
+      defaultProviderType:
+        defaultModel === AUTO_CHAT_MODEL
+          ? 'ollama'
+          : preferences.defaultProviderType,
+      defaultProviderId:
+        defaultModel === AUTO_CHAT_MODEL
+          ? undefined
+          : preferences.defaultProviderId,
+      visionModel,
+      visionProviderType:
+        visionModel === AUTO_CHAT_MODEL
+          ? 'ollama'
+          : preferences.visionProviderType,
+      visionProviderId:
+        visionModel === AUTO_CHAT_MODEL
+          ? undefined
+          : preferences.visionProviderId,
+      titleSettings: {
+        autoTitle: preferences.titleSettings?.autoTitle ?? false,
+        ...preferences.titleSettings,
+        taskModel: titleModel,
+        taskProviderType:
+          titleModel === AUTO_CHAT_MODEL
+            ? 'ollama'
+            : preferences.titleSettings?.taskProviderType,
+        taskProviderId:
+          titleModel === AUTO_CHAT_MODEL
+            ? undefined
+            : preferences.titleSettings?.taskProviderId,
+      },
       theme: {
         ...this.defaultPreferences.theme,
         ...preferences.theme,

@@ -60,6 +60,11 @@ const TEXT_FIELDS: readonly TextFieldSpec[] = [
   { table: 'document_chunks', column: 'embedding' },
   { table: 'plugin_credentials', column: 'api_key' },
   {
+    table: 'provider_accounts',
+    column: 'encrypted_secret',
+    requireEnvelope: true,
+  },
+  {
     table: 'plugin_variables',
     column: 'variable_value',
     predicate: 'is_encrypted = 1',

@@ -11,8 +11,11 @@ import { durableEventId } from '../platform/jobs/durableEventIdentity.js';
 import type { DurableJobExecutionContext } from '../platform/jobs/embeddedDurableJobWorker.js';
 import { DurableJobExecutionError } from '../platform/jobs/durableJobTypes.js';
 import { CHAT_GENERATE_JOB_TYPE } from '../platform/jobs/domainJobContracts.js';
-import type { GenerationOptions } from '../types/index.js';
-import type { OllamaChatResponse } from '../types/index.js';
+import type {
+  ChatDocumentAttachment,
+  GenerationOptions,
+  OllamaChatResponse,
+} from '../types/index.js';
 import {
   buildChatDocumentContext,
   EMPTY_CHAT_DOCUMENT_CONTEXT,
@@ -20,8 +23,11 @@ import {
 import { extractStatistics } from '../utils/generationUtils.js';
 import { formatPluginStreamToolCalls } from '../utils/pluginStreaming.js';
 import { createChatStreamCoalescer } from '../utils/chatStreamCoalescer.js';
+import { resolveDocumentFileType } from '../utils/documentExtraction.js';
 import agentCliService from './agentCliService.js';
-import chatGenerationService from './chatGenerationService.js';
+import chatGenerationService, {
+  autoRouteMetadata,
+} from './chatGenerationService.js';
 import { ChatRequestService } from './chatRequestService.js';
 import { getDecisionService, isDecisionChatModel } from './decisionService.js';
 import type { AuthzActor } from './authorizationService.js';
@@ -40,6 +46,8 @@ import {
 } from './toolGatewayService.js';
 import { assertDurableChatCompletionEvent } from './durableChatCompletion.js';
 import chatService from './chatService.js';
+import documentService from './documentService.js';
+import { generateDocumentBuffer } from './documentGeneratorService.js';
 import { personaService } from './personaService.js';
 import preferencesService from './preferencesService.js';
 import ollamaService from './ollamaService.js';
@@ -190,6 +198,69 @@ interface DurableToolContext {
   catalog: ToolCatalog;
   /** Profile-bound skills; they carry their own approval demands. */
   skillIds?: readonly string[];
+  createdAttachments?: ChatDocumentAttachment[];
+}
+
+export function planChatDocument(message: string): string | undefined {
+  if (
+    !/(?:^|[^\p{L}])(?:tạo|sinh|xuất|soạn|làm|viết|đổi|chuyển|thành\s+(?:(?:\d+|một)\s+)?(?:file|tệp)|create|generate|export|convert|save|draft|write|make|build|produce)(?=[^\p{L}]|$)/iu.test(
+      message
+    )
+  )
+    return;
+  if (
+    /(?:thành|sang|into|as)\s+(?:(?:\d+|một|a|an|one)\s+)?(?:(?:file|tệp)\s+)?\.?\b(?:docx?|word)\b/iu.test(
+      message
+    )
+  )
+    return 'document.docx';
+  const named = message.match(
+    /(?:^|[\s`"'])([\p{L}\d_-][\p{L}\d_.-]{0,95}\.[a-z][a-z0-9]{0,7})(?=$|[\s`"',;:!?]|\.(?:\s|$))/iu
+  )?.[1];
+  const namedType = named && resolveDocumentFileType(named, '');
+  if (
+    named &&
+    namedType &&
+    ['docx', 'xlsx', 'pdf', 'md', 'html', 'txt', 'code', 'csv'].includes(
+      namedType
+    )
+  )
+    return named;
+  const requestedSource = message
+    .match(/(?:file|tệp|dạng)\s+\.?([a-z][a-z0-9]{0,11})(?=[^\p{L}]|$)/iu)?.[1]
+    .toLowerCase();
+  if (requestedSource) {
+    const codeExt =
+      (
+        {
+          python: 'py',
+          javascript: 'js',
+          typescript: 'ts',
+          latex: 'tex',
+        } as Record<string, string>
+      )[requestedSource] ?? requestedSource;
+    const sourceFile = `document.${codeExt}`;
+    if (resolveDocumentFileType(sourceFile, '') === 'code') return sourceFile;
+  }
+  const format = message
+    .match(
+      /(?:^|[^\p{L}])(?:as\s+|sang\s+|dạng\s+|file\s+|tệp\s+)?(latex|tex|csv|tsv|xlsx?|excel|spreadsheet|bảng\s+tính|docx?|word|pdf|markdown|html|txt)(?=[^\p{L}]|$)/iu
+    )?.[1]
+    .toLowerCase();
+  if (format && /^(xlsx?|excel|spreadsheet|bảng\s+tính)$/iu.test(format))
+    return 'spreadsheet.xlsx';
+  if (format === 'latex' || format === 'tex') return 'document.tex';
+  if (format === 'csv' || format === 'tsv') return `spreadsheet.${format}`;
+  if (format === 'markdown') return 'document.md';
+  if (format === 'pdf' || format === 'html' || format === 'txt')
+    return `document.${format}`;
+  if (
+    format ||
+    /(?:^|[^\p{L}])(?:đặc\s+tả|đặt\s+tả|tài\s+liệu|báo\s+cáo|đề\s+xuất|spec(?:ification)?|document|report|proposal|file|tệp)(?=[^\p{L}]|$)/iu.test(
+      message
+    )
+  )
+    return 'document.docx';
 }
 
 const streamGeneratedAssistant = async (
@@ -199,7 +270,8 @@ const streamGeneratedAssistant = async (
     DurableJobExecutionContext,
     'signal' | 'attemptCount' | 'assertSideEffectAllowed'
   >,
-  toolContext?: DurableToolContext
+  toolContext?: DurableToolContext,
+  documentFilename?: string
 ): Promise<GeneratedAssistant> => {
   let content = '';
   let thinking = '';
@@ -237,6 +309,7 @@ const streamGeneratedAssistant = async (
           messageId: input.assistantMessageId,
           content,
           ...(thinking ? { thinking } : {}),
+          ...(documentFilename ? { documentFilename } : {}),
           done: false,
         },
         `attempt:${context.attemptCount}:stream:${++streamEventSequence}`
@@ -268,6 +341,7 @@ const streamGeneratedAssistant = async (
       thinkingDelta,
     });
   };
+  if (documentFilename) await publish({ contentDelta: '', thinkingDelta: '' });
 
   // Agent CLIs and decision models both answer in one stream shape.
   const directChunks = prepared.target.decision
@@ -325,7 +399,7 @@ const streamGeneratedAssistant = async (
 
   if (
     prepared.target.activePlugin &&
-    (prepared.shouldStreamPlugin || toolContext)
+    (prepared.shouldStreamPlugin || toolContext || documentFilename)
   ) {
     const toolCalls: Array<{
       id: string;
@@ -345,6 +419,7 @@ const streamGeneratedAssistant = async (
           assistantMessageId: input.assistantMessageId,
           catalog: toolContext.catalog,
           skillIds: toolContext.skillIds,
+          createdAttachments: toolContext.createdAttachments,
           sink: toolSink,
           signal: context.signal,
           startRound: createToolRoundStarter({
@@ -599,10 +674,10 @@ class DurableChatGenerationService {
       );
     }
 
-    // The tool loop runs only when the turn asked for it, the actor passes
-    // the tools feature gate, and the effective catalog is non-empty.
     let toolContext: DurableToolContext | undefined;
-    if (input.tools) {
+    const requestedDocument = planChatDocument(input.message);
+    let documentFilename: string | undefined;
+    if (input.tools || requestedDocument) {
       const actorUser = await userModel.getUserById(input.actorUserId);
       const actor: AuthzActor = {
         userId: input.actorUserId,
@@ -622,27 +697,39 @@ class DurableChatGenerationService {
         const requestedSelection = sanitizeRequestedToolSelection(
           input.toolSelection
         );
+        const selectedBuiltins = intersectToolSelection(
+          bindings?.builtin_tools,
+          requestedSelection?.builtinTools
+        );
+        const allowsDocumentDraft =
+          requestedDocument &&
+          (selectedBuiltins === undefined ||
+            selectedBuiltins.includes('create_document'));
         const catalog = await buildToolCatalog(
           actor,
           { sessionId: input.sessionId },
           {
-            builtinTools: intersectToolSelection(
-              bindings?.builtin_tools,
-              requestedSelection?.builtinTools
-            ),
-            serverIds: intersectToolSelection(
-              bindings?.tool_server_ids,
-              requestedSelection?.serverIds
-            ),
+            builtinTools: allowsDocumentDraft
+              ? ['create_document']
+              : selectedBuiltins,
+            serverIds: allowsDocumentDraft
+              ? []
+              : intersectToolSelection(
+                  bindings?.tool_server_ids,
+                  requestedSelection?.serverIds
+                ),
             skillIds: bindings?.skill_ids,
             collectionIds: bindings?.knowledge_collection_ids,
           }
         );
-        if (catalog.tools.length > 0) {
+        if (allowsDocumentDraft && catalog.byName.has('create_document')) {
+          documentFilename = requestedDocument;
+        } else if (input.tools && catalog.tools.length > 0) {
           toolContext = {
             actor,
             catalog,
             ...(bindings?.skill_ids ? { skillIds: bindings.skill_ids } : {}),
+            createdAttachments: [],
           };
         }
       }
@@ -733,8 +820,11 @@ class DurableChatGenerationService {
         }),
         regenerate: input.regenerate,
         content: input.message,
-        hasRelevantContext,
-        enhancedContent,
+        requiresTools: Boolean(toolContext),
+        hasRelevantContext: hasRelevantContext || Boolean(documentFilename),
+        enhancedContent: documentFilename
+          ? `${enhancedContent}\n\nThe app will create and attach ${documentFilename}. For an export or conversion, use the relevant content already in this conversation. Write only the complete file body in the requested language, with no chat commentary, export instructions, or outer code fence. ${/\.xlsx$/i.test(documentFilename) ? 'Use a single Markdown table for the worksheet.' : /\.(docx|pdf)$/i.test(documentFilename) ? 'Use Markdown headings, paragraphs and tables for document formatting.' : 'Use the native source syntax of this file format.'}`
+          : enhancedContent,
         signal: context.signal,
       });
       await context.assertSideEffectAllowed();
@@ -744,7 +834,8 @@ class DurableChatGenerationService {
         input,
         prepared,
         context,
-        toolContext
+        toolContext,
+        documentFilename
       );
       await context.assertSideEffectAllowed();
       const authoritative = await chatService.getSession(
@@ -765,6 +856,49 @@ class DurableChatGenerationService {
         );
       }
       const metadataExtras: Record<string, unknown> = {};
+      const answeringProvider =
+        prepared.target.activePlugin?.id ??
+        prepared.target.providerId ??
+        (prepared.target.providerType === 'ollama' ? 'ollama' : undefined);
+      if (answeringProvider) metadataExtras.chatProviderId = answeringProvider;
+      Object.assign(metadataExtras, autoRouteMetadata(prepared.target));
+      if (documentFilename) {
+        const contents = generated.content
+          .trim()
+          .replace(/^```[^\n]*\n([\s\S]*?)\n```$/, '$1');
+        if (!contents || Buffer.byteLength(contents, 'utf8') > 512 * 1024) {
+          throw new Error(
+            'The generated document is empty or exceeds 512 KiB.'
+          );
+        }
+        const file = await generateDocumentBuffer({
+          filename: documentFilename,
+          content: contents,
+        });
+        await context.assertSideEffectAllowed();
+        const { document } = await documentService.queueDocumentProcessing(
+          file.filename,
+          file.buffer,
+          file.mimeType,
+          input.actorUserId,
+          input.sessionId,
+          context.signal,
+          durableEventId(
+            'chat-document',
+            input.sessionId,
+            input.assistantMessageId
+          )
+        );
+        metadataExtras.attachments = [
+          {
+            id: document.id,
+            filename: document.filename,
+            fileType: document.fileType ?? 'txt',
+            size: document.size,
+          } satisfies ChatDocumentAttachment,
+        ];
+        metadataExtras.generatedDocument = true;
+      }
       if (webSearchSources?.length) {
         metadataExtras.webSearchSources = webSearchSources;
       }
@@ -776,15 +910,27 @@ class DurableChatGenerationService {
         metadataExtras.ragFullContextSkipped =
           documentContext.fullContextSkipped;
       }
+      if (
+        toolContext?.createdAttachments &&
+        toolContext.createdAttachments.length > 0
+      ) {
+        metadataExtras.attachments = toolContext.createdAttachments;
+      }
       if (input.compare) {
         metadataExtras.compareGroup = input.userMessageId;
       }
       assistant = {
         id: input.assistantMessageId,
         role: 'assistant' as const,
-        content: generated.content,
+        content: documentFilename
+          ? /\b(?:hãy|tôi|cho|của)\b/iu.test(input.message)
+            ? `Đây là tài liệu bạn yêu cầu: ${documentFilename}`
+            : `Here is the document you requested: ${documentFilename}`
+          : generated.content,
         thinking: generated.thinking,
-        model: input.modelOverride?.model ?? authoritative.model,
+        model: prepared.target.autoRouted
+          ? prepared.target.actualModelName
+          : (input.modelOverride?.model ?? authoritative.model),
         timestamp: Date.now(),
         statistics: extractStatistics(generated.response),
         providerMetadata:

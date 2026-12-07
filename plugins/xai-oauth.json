@@ -1,0 +1,18 @@
+{
+  "id": "xai-oauth",
+  "name": "xAI (Grok OAuth)",
+  "type": "completion",
+  "endpoint": "https://api.x.ai/v1/chat/completions",
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "key_env": "XAI_OAUTH_ACCESS_TOKEN"
+  },
+  "model_map": [
+    "grok-4",
+    "grok-4-fast-reasoning",
+    "grok-3",
+    "grok-3-mini",
+    "grok-code-fast-1"
+  ]
+}

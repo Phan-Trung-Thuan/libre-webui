@@ -27,6 +27,22 @@ const PLUGIN_PREFIX = 'plugin:';
 const OLLAMA_PREFIX = 'ollama:';
 const LEGACY_PREFIX = 'legacy:';
 const AGENT_PREFIX = 'agent:';
+export const AUTO_CHAT_MODEL = 'libre:auto';
+
+export function withAutoChatModel(models: OllamaModel[]): OllamaModel[] {
+  if (models.length === 0) return models;
+  return [
+    {
+      name: AUTO_CHAT_MODEL,
+      model: AUTO_CHAT_MODEL,
+      size: 0,
+      digest: '',
+      modified_at: '',
+      details: {},
+    },
+    ...models,
+  ];
+}
 
 const decode = (value: string): string | null => {
   try {
@@ -275,6 +291,11 @@ export function isChatModelSelectionAvailable(
   selection: ChatModelSelection
 ): boolean {
   if (!selection.model) return false;
+  if (
+    selection.model === AUTO_CHAT_MODEL &&
+    selection.providerType === 'ollama'
+  )
+    return true;
 
   const concreteModels = models.filter(
     model => !model.isLegacySelection && !model.isUnavailable

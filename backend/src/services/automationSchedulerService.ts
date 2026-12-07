@@ -146,6 +146,13 @@ class AutomationSchedulerService {
       } catch (error) {
         logger.warn('Recovery drill sweep failed', { error });
       }
+      try {
+        const { default: providerAccountService } =
+          await import('./providerAccountService.js');
+        await providerAccountService.checkExpiringAccounts(now);
+      } catch (error) {
+        logger.warn('Provider account expiry sweep failed', { error });
+      }
       return { fired, settled };
     } finally {
       await lease.release().catch(() => false);

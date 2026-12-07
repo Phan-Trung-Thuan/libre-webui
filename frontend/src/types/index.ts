@@ -80,6 +80,13 @@ export interface Artifact {
   updatedAt: number;
 }
 
+export interface ChatDocumentAttachment {
+  id: string;
+  filename: string;
+  fileType: string;
+  size?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -538,6 +545,11 @@ export interface GenerationOptions {
    * key cannot do once one has been saved.
    */
   think?: ThinkingPreference | null;
+
+  /**
+   * Optional explicit provider account ID for per-account routing and quota isolation.
+   */
+  accountId?: string;
 }
 
 export interface ApiResponse<T = unknown> {
@@ -1116,3 +1128,6 @@ export interface PersonaDNA {
     checksum: string;
   };
 }
+
+export * from './providerAccounts';
+export * from './documentReview';

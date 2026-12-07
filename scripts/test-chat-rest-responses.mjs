@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import os from 'node:os';
@@ -189,6 +189,101 @@ async function postGeneration(sessionId, route, message) {
     body: JSON.stringify({ message }),
   });
 }
+
+test('setup assistant sends an authenticated conversation to the selected provider', async t => {
+  const messages = [
+    { role: 'system', content: 'Plan a setting change.' },
+    { role: 'user', content: 'Can you change how the app looks?' },
+    { role: 'assistant', content: 'Which appearance do you prefer?' },
+    { role: 'user', content: 'Like a blank sheet of paper.' },
+  ];
+  const post = (body, authenticated = true) =>
+    fetch(`${baseUrl}/setup-assistant`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authenticated && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(body),
+    });
+  const input = {
+    model: 'setup-model',
+    providerType: 'plugin',
+    providerId: 'responses-plugin',
+    messages,
+  };
+  t.mock.method(
+    chatGenerationService,
+    'prepareGenerationTarget',
+    async (model, userId, options, provider, _signal, routing) => {
+      assert.equal(userId, 'chat-rest-user');
+      if (model === 'libre:auto') {
+        assert.deepEqual(routing?.autoRequirements, {
+          query: messages[3].content,
+          contextCharacters: messages.reduce(
+            (total, message) => total + message.content.length,
+            0
+          ),
+        });
+        return {
+          actualModelName: 'routed-model',
+          activePlugin: { id: 'responses-plugin' },
+        };
+      }
+      assert.equal(model, input.model);
+      assert.deepEqual(provider, {
+        providerType: 'plugin',
+        providerId: input.providerId,
+      });
+      return {
+        actualModelName: model,
+        activePlugin: { id: provider.providerId },
+      };
+    }
+  );
+  const content = JSON.stringify({
+    reply: 'I can switch to light.',
+    action: { kind: 'theme', value: 'light' },
+  });
+  const execute = t.mock.method(
+    chatGenerationService,
+    'executeNonStreaming',
+    async generation => {
+      assert.deepEqual(generation.ollamaMessages, messages);
+      assert.deepEqual(
+        generation.pluginMessages.map(({ role, content }) => ({
+          role,
+          content,
+        })),
+        messages
+      );
+      assert.equal(generation.pluginFallbackPolicy, 'disabled');
+      return { assistantContent: content };
+    }
+  );
+  assert.equal((await post(input, false)).status, 401);
+  assert.equal((await post({ ...input, providerType: 'agent' })).status, 400);
+  assert.equal(
+    (
+      await post({
+        ...input,
+        messages: [{ role: 'tool', content: 'Invalid' }, messages[3]],
+      })
+    ).status,
+    400
+  );
+  const response = await post(input);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { success: true, data: { content } });
+  const auto = await post({
+    model: 'libre:auto',
+    providerType: 'ollama',
+    messages,
+  });
+  assert.equal(auto.status, 200);
+  assert.deepEqual(await auto.json(), { success: true, data: { content } });
+  assert.equal(execute.mock.callCount(), 2);
+});
 
 function parseSse(body) {
   return body
@@ -1933,3 +2028,180 @@ for (const isPrivate of [false, true]) {
     socket.close();
   });
 }
+
+for (const [prompt, filename, format, formatMime, content] of [
+  [
+    'hãy xuất ra file cho tôi đọc',
+    'document.docx',
+    'docx',
+    'wordprocessingml.document',
+    '# Unified Storage\nApplication specification.',
+  ],
+  [
+    'hãy liệt kê các api cần thiết thành 1 file excel để so sánh',
+    'spreadsheet.xlsx',
+    'xlsx',
+    'spreadsheetml.sheet',
+    '| Provider | API |\n| --- | --- |\n| Google Drive | files.list |',
+  ],
+])
+  test(`Codex streams a requested ${format} export as an attachment and names an untitled chat`, async t => {
+    const oldToolAccess = process.env.TOOLS_ACCESS_MODE;
+    process.env.TOOLS_ACCESS_MODE = 'all-users';
+    t.after(() => {
+      if (oldToolAccess === undefined) delete process.env.TOOLS_ACCESS_MODE;
+      else process.env.TOOLS_ACCESS_MODE = oldToolAccess;
+    });
+    const { planChatDocument } = await distModule(
+      'services/durableChatGenerationService.js'
+    );
+    assert.equal(
+      planChatDocument('hãy tạo 1 đặt tả cho 1 application'),
+      'document.docx'
+    );
+    assert.equal(planChatDocument('hãy tạo file excel'), 'spreadsheet.xlsx');
+    assert.equal(planChatDocument('hãy tạo metrics.csv'), 'metrics.csv');
+    assert.equal(planChatDocument('Create sample.tex'), 'sample.tex');
+    assert.equal(
+      planChatDocument('hãy xuất ra file cho tôi đọc'),
+      'document.docx'
+    );
+    assert.equal(planChatDocument('thành file doc'), 'document.docx');
+    assert.equal(
+      planChatDocument('chuyển summary.md thành file doc'),
+      'document.docx'
+    );
+    assert.equal(planChatDocument('How do I create an API route?'), undefined);
+
+    assert.equal(planChatDocument(prompt), filename);
+    const session = await createPluginSession(`codex-document-draft-${format}`);
+    await chatService.updateSession(
+      session.id,
+      { title: 'New Chat' },
+      'chat-rest-user'
+    );
+    const assistantMessageId = `codex-document-draft-${format}`;
+    t.mock.method(
+      chatGenerationService,
+      'prepareGenerationTarget',
+      async (model, _actor, options) => ({
+        actualModelName: model,
+        mergedOptions: options,
+        activePlugin: { id: 'codex-oauth' },
+        providerType: 'plugin',
+        providerId: 'codex-oauth',
+        pluginVariables: { stream: false },
+      })
+    );
+    t.mock.method(
+      pluginService,
+      'executePluginStreamRequest',
+      async function* (_model, messages) {
+        assert.ok(
+          messages.some(
+            message =>
+              message.role === 'system' &&
+              message.content.includes("Respond in the user's language")
+          )
+        );
+        assert.ok(
+          messages
+            .at(-1)
+            .content.includes(`The app will create and attach ${filename}`)
+        );
+        yield { type: 'reasoning', content: 'Preparing the requested export.' };
+        yield { type: 'content', content: content.slice(0, 20) };
+        yield { type: 'content', content: content.slice(20) };
+        yield { type: 'done' };
+      }
+    );
+    const queued = await chatService.queueDurableGeneration({
+      sessionId: session.id,
+      userId: 'chat-rest-user',
+      userMessageId: `codex-document-request-${format}`,
+      assistantMessageId,
+      message: prompt,
+    });
+    assert.equal(
+      queued.title,
+      prompt.length > 30 ? `${prompt.slice(0, 30)}...` : prompt
+    );
+    assert.equal(
+      (await storageService.getSession(session.id, 'chat-rest-user')).title,
+      queued.title
+    );
+    const parked = [];
+    t.after(async () => {
+      for (const other of parked) await durableRuntime.service.abandon(other);
+    });
+    let lease;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      lease = await durableRuntime.service.claim(
+        'codex-document-worker',
+        30_000
+      );
+      if (!lease || lease.id === queued.jobId) break;
+      parked.push(lease);
+    }
+    assert.equal(lease?.id, queued.jobId);
+    await durableChatGenerationService.execute(
+      durableRuntime.service.readPayload(lease),
+      {
+        signal: new AbortController().signal,
+        attemptCount: lease.attemptCount,
+        sideEffectLease: {
+          jobId: lease.id,
+          workerId: lease.workerId,
+          leaseToken: lease.leaseToken,
+        },
+        assertSideEffectAllowed: async () => {},
+      }
+    );
+
+    const first = await durableRuntime.service.getEvent(
+      durableEventId(
+        'chat',
+        session.id,
+        assistantMessageId,
+        `attempt:${lease.attemptCount}:stream:1`
+      )
+    );
+    assert.equal(first.payload.documentFilename, filename);
+    const done = await durableRuntime.service.getEvent(
+      chatDoneEventId(session.id, assistantMessageId)
+    );
+    assert.equal(
+      done.payload.content,
+      `Đây là tài liệu bạn yêu cầu: ${filename}`
+    );
+    assert.match(done.payload.thinking, /Preparing/);
+    const [attachment] = done.payload.providerMetadata.attachments;
+    assert.equal(attachment.filename, filename);
+    assert.equal(done.payload.providerMetadata.chatProviderId, 'codex-oauth');
+    const { default: documentService } = await distModule(
+      'services/documentService.js'
+    );
+    const source = await documentService.openDocumentSource(
+      attachment.id,
+      'chat-rest-user'
+    );
+    assert.ok(source);
+    assert.equal(
+      source.descriptor.contentType,
+      `application/vnd.openxmlformats-officedocument.${formatMime}`
+    );
+    const chunks = [];
+    for await (const chunk of source.body) chunks.push(chunk);
+    const { extractDocumentContentByType } = await distModule(
+      'utils/documentExtraction.js'
+    );
+    const parsed = await extractDocumentContentByType(
+      Buffer.concat(chunks),
+      format
+    );
+    assert.ok(
+      parsed.content.includes(
+        format === 'xlsx' ? 'files.list' : 'Application specification.'
+      )
+    );
+  });

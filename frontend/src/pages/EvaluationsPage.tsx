@@ -42,6 +42,7 @@ import {
   type FeedbackView,
 } from '@/utils/api/evaluationsApi';
 import { cn } from '@/utils';
+import { AUTO_CHAT_MODEL } from '@/utils/chatModelSelection';
 
 type EvaluationsTab = 'arena' | 'leaderboard' | 'sets' | 'feedback';
 
@@ -62,7 +63,7 @@ export const EvaluationsPage: React.FC = () => {
 
   // Arena state
   const [arenaPrompt, setArenaPrompt] = useState('');
-  const [arenaModelA, setArenaModelA] = useState('');
+  const [arenaModelA, setArenaModelA] = useState(AUTO_CHAT_MODEL);
   const [arenaModelB, setArenaModelB] = useState('');
   const [arenaMatch, setArenaMatch] = useState<ArenaMatch | null>(null);
   const [arenaVoted, setArenaVoted] = useState(false);
@@ -77,7 +78,7 @@ export const EvaluationsPage: React.FC = () => {
   // Set editor
   const [setName, setSetName] = useState('');
   const [setPrompts, setSetPrompts] = useState('');
-  const [runModel, setRunModel] = useState('');
+  const [runModel, setRunModel] = useState(AUTO_CHAT_MODEL);
 
   useEffect(() => {
     void loadModels();
@@ -120,7 +121,7 @@ export const EvaluationsPage: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [runs]);
 
-  const modelNames = models.map(model => model.name);
+  const modelNames = [AUTO_CHAT_MODEL, ...models.map(model => model.name)];
 
   const handleArenaMatch = async () => {
     if (!arenaPrompt.trim() || !arenaModelA || !arenaModelB || arenaBusy) {
@@ -307,7 +308,7 @@ export const EvaluationsPage: React.FC = () => {
                   <option value=''>—</option>
                   {modelNames.map(name => (
                     <option key={`a-${name}`} value={name}>
-                      {name}
+                      {name === AUTO_CHAT_MODEL ? t('autoRouting.model') : name}
                     </option>
                   ))}
                 </select>
@@ -322,7 +323,7 @@ export const EvaluationsPage: React.FC = () => {
                   <option value=''>—</option>
                   {modelNames.map(name => (
                     <option key={`b-${name}`} value={name}>
-                      {name}
+                      {name === AUTO_CHAT_MODEL ? t('autoRouting.model') : name}
                     </option>
                   ))}
                 </select>
@@ -525,7 +526,7 @@ export const EvaluationsPage: React.FC = () => {
                 <option value=''>{t('evaluations.pickModel')}</option>
                 {modelNames.map(name => (
                   <option key={`run-${name}`} value={name}>
-                    {name}
+                    {name === AUTO_CHAT_MODEL ? t('autoRouting.model') : name}
                   </option>
                 ))}
               </select>

@@ -110,6 +110,8 @@ const LINE_BREAK_HTML_ELEMENTS = new Set([
   'h5',
   'h6',
   'tr',
+  'th',
+  'td',
 ]);
 
 function collectHtmlText(

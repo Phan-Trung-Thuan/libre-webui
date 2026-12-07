@@ -1127,6 +1127,126 @@ const WORK_RUN_THINK_REQUIRED_SCHEMA = {
   work_runs: ['think'],
 } as const;
 
+const PROVIDER_ACCOUNTS_QUOTAS_REQUIRED_SCHEMA = {
+  plugin_usage_events: ['account_id'],
+  provider_accounts: [
+    'id',
+    'user_id',
+    'plugin_id',
+    'display_name',
+    'auth_type',
+    'billing_kind',
+    'plan_name',
+    'status',
+    'is_default',
+    'encrypted_secret',
+    'routing_auth_fingerprint',
+    'token_expires_at',
+    'last_checked_at',
+    'last_check_status',
+    'last_check_message',
+    'last_error_at',
+    'revoked_at',
+    'metadata_json',
+    'created_at',
+    'updated_at',
+  ],
+  provider_quota_pools: [
+    'id',
+    'account_id',
+    'user_id',
+    'plugin_id',
+    'pool_key',
+    'display_name',
+    'scope_kind',
+    'unit',
+    'source_kind',
+    'concurrency_limit',
+    'concurrency_active',
+    'status',
+    'windows_json',
+    'restriction_note',
+    'created_at',
+    'updated_at',
+  ],
+  provider_model_deployments: [
+    'id',
+    'user_id',
+    'plugin_id',
+    'account_id',
+    'model_id',
+    'canonical_id',
+    'display_name',
+    'capabilities_json',
+    'reasoning_profiles_json',
+    'quota_pool_id',
+    'context_length',
+    'enabled',
+    'source',
+    'created_at',
+    'updated_at',
+  ],
+} as const;
+
+const DOCUMENT_REVIEW_REQUIRED_SCHEMA = {
+  document_revisions: [
+    'id',
+    'file_id',
+    'source_kind',
+    'owner_user_id',
+    'revision_number',
+    'parent_revision_id',
+    'blob_id',
+    'mime_type',
+    'filename',
+    'size_bytes',
+    'sha256',
+    'created_by_user_id',
+    'created_by_kind',
+    'summary',
+    'diff_json',
+    'preview_meta_json',
+    'created_at',
+  ],
+  document_locks: [
+    'file_id',
+    'owner_user_id',
+    'locked_by_user_id',
+    'reason',
+    'locked_at',
+    'expires_at',
+  ],
+  document_comment_threads: [
+    'id',
+    'file_id',
+    'owner_user_id',
+    'revision_id',
+    'current_revision_id',
+    'anchor_kind',
+    'anchor_json',
+    'anchor_status',
+    'conflict_detail',
+    'edit_intent',
+    'status',
+    'created_by_user_id',
+    'resolved_by_user_id',
+    'resolved_at',
+    'created_at',
+    'updated_at',
+  ],
+  document_comment_messages: [
+    'id',
+    'thread_id',
+    'author_user_id',
+    'author_kind',
+    'body',
+    'mentions_ai',
+    'target_revision_id',
+    'diff_json',
+    'created_at',
+  ],
+} as const;
+
 const WORK_APPROVALS_REQUIRED_SCHEMA = {
   work_policies: ['approvals_required'],
   work_tasks: ['approvals_enabled'],
@@ -2014,6 +2134,176 @@ export const WORK_APPROVALS_SCHEMA_SQL = `
   ALTER TABLE work_tasks ADD COLUMN approvals_enabled INTEGER;
 ${WORK_APPROVALS_TABLES_SQL}`;
 
+export const PROVIDER_ACCOUNTS_QUOTAS_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS provider_accounts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    auth_type TEXT NOT NULL CHECK (auth_type IN ('api_key', 'oauth', 'device_login', 'local_cli', 'gateway')),
+    billing_kind TEXT NOT NULL CHECK (billing_kind IN ('api_usage', 'cli_subscription', 'local', 'gateway')),
+    plan_name TEXT,
+    status TEXT NOT NULL CHECK (status IN ('active', 'disabled', 'expired', 'revoked', 'rate_limited', 'error')),
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    encrypted_secret TEXT,
+    routing_auth_fingerprint TEXT,
+    token_expires_at INTEGER,
+    last_checked_at INTEGER,
+    last_check_status TEXT,
+    last_check_message TEXT,
+    last_error_at INTEGER,
+    revoked_at INTEGER,
+    metadata_json TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_provider_accounts_user_plugin
+    ON provider_accounts(user_id, plugin_id, is_default, created_at);
+
+  CREATE INDEX IF NOT EXISTS idx_provider_accounts_status
+    ON provider_accounts(status, token_expires_at);
+
+  CREATE TABLE IF NOT EXISTS provider_quota_pools (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES provider_accounts(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id TEXT NOT NULL,
+    pool_key TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    scope_kind TEXT NOT NULL CHECK (scope_kind IN ('account', 'shared_models', 'model', 'reasoning_profile')),
+    unit TEXT NOT NULL CHECK (unit IN ('requests', 'tokens', 'compute_units', 'credits')),
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('measured', 'estimated', 'unknown')),
+    concurrency_limit INTEGER,
+    concurrency_active INTEGER NOT NULL DEFAULT 0 CHECK (concurrency_active >= 0),
+    status TEXT NOT NULL CHECK (status IN ('available', 'near_limit', 'exhausted', 'restricted', 'unknown')),
+    windows_json TEXT NOT NULL,
+    restriction_note TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (account_id, pool_key)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_provider_quota_pools_account
+    ON provider_quota_pools(account_id);
+
+  CREATE INDEX IF NOT EXISTS idx_provider_quota_pools_user_plugin
+    ON provider_quota_pools(user_id, plugin_id);
+
+  CREATE TABLE IF NOT EXISTS provider_model_deployments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES provider_accounts(id) ON DELETE CASCADE,
+    model_id TEXT NOT NULL,
+    canonical_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    capabilities_json TEXT NOT NULL,
+    reasoning_profiles_json TEXT NOT NULL,
+    quota_pool_id TEXT REFERENCES provider_quota_pools(id) ON DELETE SET NULL,
+    context_length INTEGER,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    source TEXT NOT NULL CHECK (source IN ('discovered', 'manifest', 'manual')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (account_id, model_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_provider_model_deployments_account
+    ON provider_model_deployments(account_id);
+
+  CREATE INDEX IF NOT EXISTS idx_provider_model_deployments_user_plugin
+    ON provider_model_deployments(user_id, plugin_id, canonical_id);
+
+  CREATE INDEX IF NOT EXISTS idx_plugin_usage_events_account
+    ON plugin_usage_events(account_id, created_at);
+`;
+
+export const PROVIDER_ACCOUNTS_QUOTAS_SCHEMA_SQL = `
+  ALTER TABLE plugin_usage_events ADD COLUMN account_id TEXT;
+${PROVIDER_ACCOUNTS_QUOTAS_TABLES_SQL}`;
+
+export const DOCUMENT_REVIEW_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS document_revisions (
+    id TEXT PRIMARY KEY,
+    file_id TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('document', 'work', 'artifact', 'storage')),
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    revision_number INTEGER NOT NULL CHECK (revision_number >= 1),
+    parent_revision_id TEXT,
+    blob_id TEXT,
+    mime_type TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+    sha256 TEXT NOT NULL,
+    created_by_user_id TEXT,
+    created_by_kind TEXT NOT NULL CHECK (created_by_kind IN ('user', 'ai', 'system', 'restore')),
+    summary TEXT,
+    diff_json TEXT,
+    preview_meta_json TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (file_id, revision_number)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_document_revisions_file
+    ON document_revisions(file_id, revision_number);
+
+  CREATE INDEX IF NOT EXISTS idx_document_revisions_owner
+    ON document_revisions(owner_user_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS document_locks (
+    file_id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    locked_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reason TEXT,
+    locked_at INTEGER NOT NULL,
+    expires_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_document_locks_owner
+    ON document_locks(owner_user_id, locked_at);
+
+  CREATE TABLE IF NOT EXISTS document_comment_threads (
+    id TEXT PRIMARY KEY,
+    file_id TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    revision_id TEXT NOT NULL REFERENCES document_revisions(id) ON DELETE CASCADE,
+    current_revision_id TEXT NOT NULL REFERENCES document_revisions(id) ON DELETE CASCADE,
+    anchor_kind TEXT NOT NULL,
+    anchor_json TEXT NOT NULL,
+    anchor_status TEXT NOT NULL DEFAULT 'attached' CHECK (anchor_status IN ('attached', 'reanchored', 'conflict')),
+    conflict_detail TEXT,
+    edit_intent TEXT NOT NULL DEFAULT 'edit_content' CHECK (edit_intent IN ('annotate', 'edit_content')),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'ai_processing', 'pending_review', 'resolved')),
+    created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    resolved_by_user_id TEXT,
+    resolved_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_document_comment_threads_file
+    ON document_comment_threads(file_id, status, updated_at);
+
+  CREATE INDEX IF NOT EXISTS idx_document_comment_threads_owner
+    ON document_comment_threads(owner_user_id, status);
+
+  CREATE TABLE IF NOT EXISTS document_comment_messages (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL REFERENCES document_comment_threads(id) ON DELETE CASCADE,
+    author_user_id TEXT,
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('user', 'ai', 'system')),
+    body TEXT NOT NULL,
+    mentions_ai INTEGER NOT NULL DEFAULT 0 CHECK (mentions_ai IN (0, 1)),
+    target_revision_id TEXT,
+    diff_json TEXT,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_document_comment_messages_thread
+    ON document_comment_messages(thread_id, created_at);
+`;
+
 const REQUIRED_SCHEMA = {
   ...LEGACY_REQUIRED_SCHEMA,
   users: [
@@ -2329,6 +2619,13 @@ const REQUIRED_PRIMARY_KEYS: Readonly<Record<string, readonly string[]>> = {
   recovery_drills: ['id'],
   work_approvals: ['id'],
   work_approval_rules: ['id'],
+  provider_accounts: ['id'],
+  provider_quota_pools: ['id'],
+  provider_model_deployments: ['id'],
+  document_revisions: ['id'],
+  document_locks: ['file_id'],
+  document_comment_threads: ['id'],
+  document_comment_messages: ['id'],
 };
 
 const REQUIRED_UNIQUE_KEYS: Readonly<Record<string, readonly string[][]>> = {
@@ -2361,6 +2658,9 @@ const REQUIRED_UNIQUE_KEYS: Readonly<Record<string, readonly string[][]>> = {
   mfa_recovery_codes: [['code_lookup']],
   webauthn_credentials: [['credential_lookup']],
   push_subscriptions: [['endpoint_lookup']],
+  provider_quota_pools: [['account_id', 'pool_key']],
+  provider_model_deployments: [['account_id', 'model_id']],
+  document_revisions: [['file_id', 'revision_number']],
 };
 
 const REQUIRED_FOREIGN_KEYS: readonly RequiredForeignKey[] = [
@@ -2763,6 +3063,104 @@ const REQUIRED_FOREIGN_KEYS: readonly RequiredForeignKey[] = [
     referencedColumns: ['id'],
     onDelete: 'CASCADE',
   },
+  {
+    table: 'provider_accounts',
+    columns: ['user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'provider_quota_pools',
+    columns: ['account_id'],
+    referencedTable: 'provider_accounts',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'provider_quota_pools',
+    columns: ['user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'provider_model_deployments',
+    columns: ['user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'provider_model_deployments',
+    columns: ['account_id'],
+    referencedTable: 'provider_accounts',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'provider_model_deployments',
+    columns: ['quota_pool_id'],
+    referencedTable: 'provider_quota_pools',
+    referencedColumns: ['id'],
+    onDelete: 'SET NULL',
+  },
+  {
+    table: 'document_revisions',
+    columns: ['owner_user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_locks',
+    columns: ['owner_user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_locks',
+    columns: ['locked_by_user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_comment_threads',
+    columns: ['owner_user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_comment_threads',
+    columns: ['revision_id'],
+    referencedTable: 'document_revisions',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_comment_threads',
+    columns: ['current_revision_id'],
+    referencedTable: 'document_revisions',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_comment_threads',
+    columns: ['created_by_user_id'],
+    referencedTable: 'users',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
+  {
+    table: 'document_comment_messages',
+    columns: ['thread_id'],
+    referencedTable: 'document_comment_threads',
+    referencedColumns: ['id'],
+    onDelete: 'CASCADE',
+  },
 ];
 
 const REQUIRED_INDEXES: readonly RequiredIndex[] = [
@@ -3135,6 +3533,71 @@ const REQUIRED_INDEXES: readonly RequiredIndex[] = [
     name: 'idx_work_approval_rules_task',
     table: 'work_approval_rules',
     columns: ['task_id'],
+  },
+  {
+    name: 'idx_provider_accounts_user_plugin',
+    table: 'provider_accounts',
+    columns: ['user_id', 'plugin_id', 'is_default', 'created_at'],
+  },
+  {
+    name: 'idx_provider_accounts_status',
+    table: 'provider_accounts',
+    columns: ['status', 'token_expires_at'],
+  },
+  {
+    name: 'idx_provider_quota_pools_account',
+    table: 'provider_quota_pools',
+    columns: ['account_id'],
+  },
+  {
+    name: 'idx_provider_quota_pools_user_plugin',
+    table: 'provider_quota_pools',
+    columns: ['user_id', 'plugin_id'],
+  },
+  {
+    name: 'idx_provider_model_deployments_account',
+    table: 'provider_model_deployments',
+    columns: ['account_id'],
+  },
+  {
+    name: 'idx_provider_model_deployments_user_plugin',
+    table: 'provider_model_deployments',
+    columns: ['user_id', 'plugin_id', 'canonical_id'],
+  },
+  {
+    name: 'idx_plugin_usage_events_account',
+    table: 'plugin_usage_events',
+    columns: ['account_id', 'created_at'],
+  },
+  {
+    name: 'idx_document_revisions_file',
+    table: 'document_revisions',
+    columns: ['file_id', 'revision_number'],
+  },
+  {
+    name: 'idx_document_revisions_owner',
+    table: 'document_revisions',
+    columns: ['owner_user_id', 'created_at'],
+  },
+  {
+    name: 'idx_document_locks_owner',
+    table: 'document_locks',
+    columns: ['owner_user_id', 'locked_at'],
+  },
+  {
+    name: 'idx_document_comment_threads_file',
+    table: 'document_comment_threads',
+    columns: ['file_id', 'status', 'updated_at'],
+  },
+  {
+    name: 'idx_document_comment_threads_owner',
+    table: 'document_comment_threads',
+    columns: ['owner_user_id', 'status'],
+  },
+  {
+    name: 'idx_document_comment_messages_thread',
+    table: 'document_comment_messages',
+    columns: ['thread_id', 'created_at'],
   },
 ];
 
@@ -3556,6 +4019,8 @@ const collectMissingSchema = (database: Database.Database): string[] => [
   ...collectMissingSkillFilesSchema(database),
   ...collectMissingNotesV2Schema(database),
   ...collectMissingTeamCollaborationSchema(database),
+  ...collectMissingProviderAccountsQuotasSchema(database),
+  ...collectMissingDocumentReviewSchema(database),
 ];
 
 const collectMissingMigrationLedgerSchema = (
@@ -3576,7 +4041,15 @@ const collectMissingLegacySchema = (database: Database.Database): string[] => [
       !item.includes('platform_') &&
       !item.includes('idx_users_email_lookup') &&
       !item.includes('idx_voice_profiles_name_lookup') &&
-      !item.includes('idx_calendar_scoped_events')
+      !item.includes('idx_calendar_scoped_events') &&
+      !item.includes('idx_plugin_usage_events_account') &&
+      !item.includes('provider_accounts') &&
+      !item.includes('provider_quota_pools') &&
+      !item.includes('provider_model_deployments') &&
+      !item.includes('document_revisions') &&
+      !item.includes('document_locks') &&
+      !item.includes('document_comment_threads') &&
+      !item.includes('document_comment_messages')
   ),
 ];
 
@@ -3823,6 +4296,32 @@ const collectMissingWorkApprovalsSchema = (
   ),
 ];
 
+const collectMissingProviderAccountsQuotasSchema = (
+  database: Database.Database
+): string[] => [
+  ...collectMissingColumns(database, PROVIDER_ACCOUNTS_QUOTAS_REQUIRED_SCHEMA),
+  ...collectMissingStructuralInvariants(database).filter(
+    item =>
+      item.includes('provider_accounts') ||
+      item.includes('provider_quota_pools') ||
+      item.includes('provider_model_deployments') ||
+      item.includes('idx_plugin_usage_events_account')
+  ),
+];
+
+const collectMissingDocumentReviewSchema = (
+  database: Database.Database
+): string[] => [
+  ...collectMissingColumns(database, DOCUMENT_REVIEW_REQUIRED_SCHEMA),
+  ...collectMissingStructuralInvariants(database).filter(
+    item =>
+      item.includes('document_revisions') ||
+      item.includes('document_locks') ||
+      item.includes('document_comment_threads') ||
+      item.includes('document_comment_messages')
+  ),
+];
+
 const collectMissingIdentityAccountRetirementSchema = (
   database: Database.Database
 ): string[] => {
@@ -3886,6 +4385,10 @@ function collectMissingSchemaAtVersion(
     ...(version >= 27 ? collectMissingAgentSeenSchema(database) : []),
     ...(version >= 28 ? collectMissingWorkApprovalsSchema(database) : []),
     ...(version >= 29 ? collectMissingAutomationWebhooksSchema(database) : []),
+    ...(version >= 32
+      ? collectMissingProviderAccountsQuotasSchema(database)
+      : []),
+    ...(version >= 33 ? collectMissingDocumentReviewSchema(database) : []),
   ];
 }
 
@@ -4003,6 +4506,10 @@ const WORK_RUN_RESULTS_MIGRATION_CHECKSUM =
   '0eee2956bbe4af84715660e9a01cb8bf1303b0c9ff8cb90050ee5c919badec08';
 const WORK_RUN_THINK_MIGRATION_CHECKSUM =
   '0797af144de0ed923d560b22c06affb710b0c8c70489f191e7ea058db93654e4';
+const PROVIDER_ACCOUNTS_QUOTAS_MIGRATION_CHECKSUM =
+  '3e818133e92ac3baa6679b8b7326ec1e52b296d32910883f3c759b5aa50807cd';
+const DOCUMENT_REVIEW_MIGRATION_CHECKSUM =
+  '83886dd932e69387eaaab2135787f66b9b316e20c6ff963016c7d171ccda89a2';
 
 const MIGRATIONS: readonly SQLiteMigration[] = [
   {
@@ -4566,6 +5073,35 @@ const MIGRATIONS: readonly SQLiteMigration[] = [
       if (missing.length > 0) {
         throw new Error(
           `SQLite work run think schema is incomplete; missing ${missing.join(', ')}`
+        );
+      }
+    },
+  },
+  {
+    version: 32,
+    name: 'provider-accounts-quotas',
+    checksum: PROVIDER_ACCOUNTS_QUOTAS_MIGRATION_CHECKSUM,
+    apply(database) {
+      addColumnIfMissing(database, 'plugin_usage_events', 'account_id', 'TEXT');
+      database.exec(PROVIDER_ACCOUNTS_QUOTAS_TABLES_SQL);
+      const missing = collectMissingProviderAccountsQuotasSchema(database);
+      if (missing.length > 0) {
+        throw new Error(
+          `SQLite provider accounts schema is incomplete; missing ${missing.join(', ')}`
+        );
+      }
+    },
+  },
+  {
+    version: 33,
+    name: 'document-preview-comments',
+    checksum: DOCUMENT_REVIEW_MIGRATION_CHECKSUM,
+    apply(database) {
+      database.exec(DOCUMENT_REVIEW_TABLES_SQL);
+      const missing = collectMissingDocumentReviewSchema(database);
+      if (missing.length > 0) {
+        throw new Error(
+          `SQLite document review schema is incomplete; missing ${missing.join(', ')}`
         );
       }
     },
