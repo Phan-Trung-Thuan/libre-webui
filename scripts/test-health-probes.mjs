@@ -152,6 +152,11 @@ test('readiness fails closed while a valid older schema awaits migration', async
       FROM users;
     DROP TABLE users;
     ALTER TABLE users__health_v2 RENAME TO users;
+    DROP INDEX IF EXISTS idx_plugin_usage_events_account;
+    ALTER TABLE plugin_usage_events DROP COLUMN account_id;
+    DROP TABLE provider_model_deployments;
+    DROP TABLE provider_quota_pools;
+    DROP TABLE provider_accounts;
     DROP INDEX idx_plugin_definitions_updated;
     DROP TABLE plugin_definitions;
     DROP INDEX idx_voice_profiles_name_lookup;
@@ -234,6 +239,12 @@ test('readiness fails closed while a valid older schema awaits migration', async
     DROP TABLE resource_grants;
     DROP TABLE user_group_members;
     DROP TABLE user_groups;
+    DELETE FROM _libre_schema_migrations WHERE version = 33;
+    DROP TABLE document_comment_messages;
+    DROP TABLE document_comment_threads;
+    DROP TABLE document_locks;
+    DROP TABLE document_revisions;
+    DELETE FROM _libre_schema_migrations WHERE version = 32;
     DELETE FROM _libre_schema_migrations WHERE version = 31;
     DELETE FROM _libre_schema_migrations WHERE version = 30;
     DELETE FROM _libre_schema_migrations WHERE version = 29;

@@ -1,4 +1,57 @@
 {
+  "modelKnowledge": {
+    "edit": "Chỉnh sửa hồ sơ model",
+    "evaluator": "Model tổng hợp benchmark",
+    "disabled": "Tắt",
+    "autoHide": "Tự động ẩn mô hình đã ngừng hỗ trợ hoặc có bản thay thế",
+    "autoHideHelp": "Dùng tìm kiếm web và Auto Routing để so sánh các mô hình trong cùng nhà cung cấp. Bạn có thể hiện lại mô hình đã ẩn.",
+    "webSearchUnavailable": "Đang chờ bật và cấp quyền dùng tìm kiếm web.",
+    "noAutoRoute": "Auto Routing không tìm được mô hình khả dụng để đánh giá danh mục.",
+    "noReviewableModels": "Chưa có mô hình đã kết nối nào đủ điều kiện để đánh giá tự động.",
+    "pendingReview": "Libre đánh giá trong nền. Mở lại trang này để xem trạng thái mới.",
+    "reviewComplete": "Đã đánh giá danh mục hiện tại. Mô hình chưa có đủ bằng chứng vẫn hiển thị.",
+    "reviewFailed": "Có lỗi khi đánh giá. Libre sẽ thử lại trong lượt tiếp theo.",
+    "autoHidden": "Đã tự động ẩn",
+    "replacement": "Được thay thế bởi {{model}}",
+    "retired": "Nhà cung cấp đã xác nhận ngừng phục vụ",
+    "evaluatorHelp": "Chọn model để bật nghiên cứu nền cho các mục mới. Công cụ tìm kiếm nhận tên model và model đã chọn nhận trích đoạn công khai. Nghiên cứu có thể dùng hạn mức của model này.",
+    "strengths": "Điểm mạnh",
+    "weaknesses": "Điểm yếu",
+    "phrases": "Nhập các cụm mô tả tác vụ, cách nhau bằng dấu phẩy",
+    "noEvidence": "Chưa có nguồn benchmark công khai được ghi nhận."
+  },
+  "autoRouting": {
+    "model": "Tự động chọn mô hình"
+  },
+  "setupAssistant": {
+    "title": "Trợ lý thiết lập",
+    "request": "Bạn muốn thiết lập gì?",
+    "placeholder": "Kết nối Gemini hoặc đổi ngôn ngữ sang tiếng Anh",
+    "plan": "Gửi",
+    "apply": "Áp dụng",
+    "signIn": "Đăng nhập {{value}}",
+    "signInStarted": "Đã bắt đầu đăng nhập. Hãy hoàn tất xác thực trong tab của nhà cung cấp.",
+    "installingAgy": "Đang cài Antigravity CLI…",
+    "done": "Đã cập nhật cài đặt.",
+    "failed": "Không thể áp dụng cài đặt.",
+    "unsupported": "Hãy mô tả cài đặt bạn muốn thay đổi.",
+    "model": "Chọn mô hình cho trợ lý",
+    "modelFailed": "Mô hình chưa trả được phản hồi hợp lệ. Hãy thử lại hoặc chọn mô hình khác.",
+    "autoUnavailable": "Auto Routing chưa tìm thấy mô hình đủ điều kiện. Hãy chọn một mô hình đã kết nối hoặc thử lại sau khi làm mới hạn mức.",
+    "rateLimited": "Yêu cầu đã chạm giới hạn sử dụng. Hãy đợi một lúc hoặc kiểm tra hạn mức của nhà cung cấp.",
+    "undone": "Đã hoàn tác thay đổi.",
+    "undo": "Hoàn tác",
+    "actions": {
+      "providerSignIn": "Bắt đầu đăng nhập {{value}}.",
+      "provider": "Mở {{value}} trong mục Tài khoản để bạn tiếp tục đăng nhập với nhà cung cấp.",
+      "language": "Đặt ngôn ngữ giao diện thành {{value}}.",
+      "theme": "Đặt chế độ giao diện thành {{value}}.",
+      "models": "Mở trình quản lý mô hình cục bộ.",
+      "section": "Mở {{value}} trong Cài đặt.",
+      "enable": "Bật {{value}}.",
+      "disable": "Tắt {{value}}."
+    }
+  },
   "common": {
     "provider": "Nhà cung cấp",
     "agent": "Tác nhân",
@@ -42,7 +95,8 @@
     "home": "Trang chủ",
     "more": "Nhiều",
     "reasoning": "Lý luận",
-    "skipToContent": "Chuyển đến nội dung"
+    "skipToContent": "Chuyển đến nội dung",
+    "hide": "Ẩn"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +391,9 @@
         "webpageAttached": "Đã đính kèm trang web",
         "attachFailed": "Không thể đính kèm",
         "attachKnowledge": "Đính kèm kiến thức",
-        "noCollections": "Chưa có bộ sưu tập nào — tạo trong Cài đặt → Tài liệu"
+        "noCollections": "Chưa có bộ sưu tập nào — tạo trong Cài đặt → Tài liệu",
+        "unsupportedFileType": "Định dạng file không được hỗ trợ.",
+        "documentsAttachedCount": "Đã đính kèm {{count}} file"
       },
       "voiceInput": "Nhập bằng giọng nói",
       "voiceStop": "Dừng nghe",
@@ -350,7 +406,8 @@
       "toolsOff": "Cho phép mô hình gọi công cụ trong tin nhắn này",
       "thinkingOn": "Suy luận đang bật ({{level}})",
       "thinkingOff": "Suy luận trước khi trả lời",
-      "thinkingUpdateFailed": "Không thể cập nhật cài đặt suy luận"
+      "thinkingUpdateFailed": "Không thể cập nhật cài đặt suy luận",
+      "dropFiles": "Thả file vào bất kỳ đâu để đính kèm"
     },
     "session": {
       "new": "Cuộc trò chuyện mới",
@@ -701,7 +758,8 @@
       "sessions": "Phiên đăng nhập",
       "apiKeys": "Khóa API",
       "notifications": "Thông báo",
-      "ollamaDisabled": "Ollama đã bị quản trị viên vô hiệu hóa"
+      "ollamaDisabled": "Ollama đã bị quản trị viên vô hiệu hóa",
+      "accounts": "Tài khoản"
     },
     "appearance": {
       "title": "Giao diện",
@@ -924,7 +982,9 @@
         "enterKey": "Vui lòng nhập khóa API"
       },
       "variables": "Variables",
-      "dismissError": "Đóng lỗi"
+      "dismissError": "Đóng lỗi",
+      "oauthSeparationHint": "Plugin quản lý API key và kết nối tùy chỉnh; tài khoản OAuth được quản lý trong mục Tài khoản.",
+      "openAccountsTab": "Mở Tài khoản"
     },
     "generation": {
       "title": "Tùy chọn tạo nội dung",
@@ -1356,6 +1416,30 @@
       "emailMentionsHint": "Gửi email cho tôi khi có người nhắc đến tôi trong một kênh.",
       "emailAutomations": "Kết quả tự động hóa",
       "emailAutomationsHint": "Gửi email cho tôi kết quả của mỗi lần chạy tự động hóa, dù thành công hay thất bại."
+    },
+    "accounts": {
+      "title": "Tài khoản OAuth",
+      "description": "Đăng nhập bằng tài khoản OAuth chính thức, chọn mặc định và theo dõi hạn mức khi Chat.",
+      "apiKeySeparationHint": "Các nhà cung cấp dùng API key và endpoint tùy chỉnh (OpenAI API, Anthropic API, Gemini API, DeepSeek API) được quản lý trong mục Plugin.",
+      "openPluginsTab": "Mở Plugin",
+      "providersLabel": "Nhà cung cấp OAuth",
+      "noProviders": "Không có nhà cung cấp OAuth nào.",
+      "cliInstall": {
+        "installButton": "Cài đặt {{cli}}",
+        "installingButton": "Đang cài đặt {{cli}}...",
+        "installingWithProgress": "Đang cài đặt {{cli}} ({{percent}}%)",
+        "installSuccess": "Đã cài đặt {{cli}} thành công",
+        "installFailed": "Cài đặt {{cli}} thất bại",
+        "stages": {
+          "starting": "Đang chuẩn bị cài đặt {{cli}}...",
+          "fetching_manifest": "Đang kiểm tra phiên bản {{cli}} mới nhất...",
+          "downloading": "Đang tải xuống {{cli}}...",
+          "verifying": "Đang xác minh mã kiểm tra và tệp thực thi {{cli}}...",
+          "extracting": "Đang giải nén {{cli}}...",
+          "completed": "Đã cài đặt {{cli}} thành công",
+          "failed": "Cài đặt {{cli}} thất bại"
+        }
+      }
     }
   },
   "models": {
@@ -3167,7 +3251,7 @@
     "uploadFailed": "Không thể tải lên hình nền"
   },
   "modelSelector": {
-    "searchInstalled": "Tìm kiếm mô hình đã cài...",
+    "searchInstalled": "Tìm kiếm mô hình...",
     "searchOllama": "Tìm trong thư viện Ollama...",
     "searchHuggingFace": "Tìm trên HuggingFace...",
     "searchModels": "Tìm kiếm mô hình...",
@@ -4200,5 +4284,349 @@
     "switchToDark": "Chuyển sang chế độ tối",
     "switchToAmoled": "Chuyển sang chế độ đen thuần",
     "switchToCelestial": "Chuyển sang chế độ thiên thể"
+  },
+  "providerAccounts": {
+    "title": "Tài khoản nhà cung cấp",
+    "subtitle": "Quản lý thông tin xác thực độc lập, ranh giới thanh toán, triển khai mô hình và nhóm hạn mức cho {{name}}.",
+    "addAccount": "Thêm tài khoản",
+    "editAccount": "Sửa tài khoản",
+    "emptyTitle": "Chưa có tài khoản nhà cung cấp nào.",
+    "emptyDescription": "Thêm các tài khoản API trả phí, gói CLI, cục bộ hoặc cổng kết nối tách biệt để phân tách hạn mức và chuyển mặc định an toàn.",
+    "refresh": "Làm mới",
+    "showQuotaOverview": "Tổng quan hạn mức",
+    "hideQuotaOverview": "Ẩn tổng quan hạn mức",
+    "defaultBadge": "Mặc định",
+    "planLabel": "Gói",
+    "expiryWarning": "Mã thông báo sắp hết hạn hoặc đã hết hạn. Vui lòng xác thực lại hoặc cập nhật thông tin.",
+    "revokedNote": "Thông tin xác thực đã bị xóa khi thu hồi. Tạo tài khoản mới để kết nối lại.",
+    "revokeConfirmMessage": "Thu hồi sẽ xóa khóa bí mật đã mã hóa và chặn thực thi an toàn cho đến khi thay thế.",
+    "billingGroups": {
+      "cli_subscription": "Gói thuê bao CLI",
+      "cli_subscription_hint": "Các gói thuê bao CLI được tách biệt khỏi tài khoản API trả phí theo mức dùng.",
+      "api_usage": "Tài khoản sử dụng API",
+      "api_usage_hint": "Thông tin xác thực trả phí theo lượt gọi được theo dõi độc lập với thuê bao.",
+      "local": "Thời gian chạy cục bộ",
+      "local_hint": "Tệp thực thi cục bộ, ứng dụng máy tính và phiên thiết bị.",
+      "gateway": "Cổng & proxy",
+      "gateway_hint": "Cổng làm việc chung và bộ định tuyến đa mô hình."
+    },
+    "authTypes": {
+      "api_key": "Khóa API",
+      "oauth": "OAuth",
+      "device_login": "Đăng nhập thiết bị",
+      "local_cli": "CLI cục bộ",
+      "gateway": "Cổng kết nối"
+    },
+    "statuses": {
+      "active": "Hoạt động",
+      "disabled": "Đã tắt",
+      "expired": "Hết hạn",
+      "revoked": "Đã thu hồi",
+      "rate_limited": "Giới hạn tốc độ",
+      "error": "Lỗi"
+    },
+    "actions": {
+      "test": "Kiểm tra",
+      "testing": "Đang kiểm tra",
+      "setDefault": "Đặt mặc định",
+      "edit": "Sửa",
+      "revoke": "Thu hồi",
+      "confirmRevoke": "Xác nhận thu hồi",
+      "cancelRevoke": "Hủy",
+      "delete": "Xóa",
+      "syncCatalog": "Đồng bộ mô hình",
+      "manageHierarchy": "Mô hình & nhóm hạn mức",
+      "hideHierarchy": "Ẩn phân cấp"
+    },
+    "form": {
+      "displayName": "Tên hiển thị",
+      "displayNamePlaceholder": "VD: CLI Cá nhân Pro hoặc Khóa API Sản xuất",
+      "authType": "Phương thức xác thực",
+      "billingKind": "Phân loại thanh toán / gói",
+      "planName": "Nhãn gói",
+      "planNamePlaceholder": "VD: Plus, Team, Tier 3, Free",
+      "secret": "Khóa bí mật / token",
+      "secretPlaceholder": "Dán khóa API hoặc token truy cập (để trống để giữ nguyên khi sửa)",
+      "expiresAt": "Hết hạn token (tùy chọn)",
+      "setAsDefault": "Đặt làm tài khoản mặc định cho nhà cung cấp này",
+      "showSecret": "Hiện khóa bí mật",
+      "hideSecret": "Ẩn khóa bí mật",
+      "save": "Lưu tài khoản",
+      "create": "Tạo tài khoản",
+      "cancel": "Hủy"
+    },
+    "hierarchy": {
+      "title": "Danh mục mô hình phân cấp & liên kết",
+      "empty": "Chưa đồng bộ triển khai mô hình nào cho tài khoản này. Nhấn Đồng bộ mô hình để tạo ID chuẩn.",
+      "canonicalId": "ID chuẩn",
+      "poolBinding": "Nhóm hạn mức",
+      "unassignedPool": "Chưa gán",
+      "reasoningProfiles": "Hồ sơ suy luận"
+    },
+    "pools": {
+      "title": "Nhóm hạn mức",
+      "addPool": "Thêm / cập nhật nhóm hạn mức",
+      "poolKey": "Khóa nhóm",
+      "displayName": "Tên nhóm",
+      "scopeKind": "Phạm vi",
+      "unit": "Đơn vị",
+      "sourceKind": "Nguồn đo lường",
+      "concurrencyLimit": "Giới hạn đồng thời (tùy chọn)",
+      "windowLabel": "Nhãn khung 1",
+      "windowType": "Loại khung",
+      "windowLimit": "Giới hạn (để trống nếu chưa biết)",
+      "windowUsed": "Đã dùng (tùy chọn)",
+      "windowRemaining": "Còn lại (tùy chọn)",
+      "window2Label": "Nhãn khung 2 (tùy chọn)",
+      "window2Limit": "Giới hạn khung 2",
+      "window2Used": "Đã dùng khung 2",
+      "savePool": "Lưu nhóm hạn mức",
+      "deletePool": "Xóa nhóm",
+      "attachedDeployments": "{{count}} mô hình",
+      "scopeKinds": {
+        "account": "Toàn tài khoản",
+        "shared_models": "Dùng chung giữa các mô hình",
+        "model": "Một mô hình",
+        "reasoning_profile": "Hồ sơ suy luận"
+      },
+      "units": {
+        "requests": "Yêu cầu",
+        "tokens": "Token",
+        "compute_units": "Đơn vị tính toán",
+        "credits": "Tín dụng"
+      },
+      "windowTypes": {
+        "rolling": "Trượt",
+        "fixed": "Cố định"
+      }
+    },
+    "toast": {
+      "created": "Đã tạo tài khoản nhà cung cấp",
+      "updated": "Đã cập nhật tài khoản nhà cung cấp",
+      "defaultSwitched": "Đã chuyển tài khoản mặc định",
+      "revoked": "Đã thu hồi tài khoản và xóa khóa bí mật",
+      "deleted": "Đã xóa tài khoản nhà cung cấp",
+      "synced": "Đã đồng bộ danh mục mô hình cho tài khoản",
+      "poolSaved": "Đã lưu nhóm hạn mức",
+      "poolDeleted": "Đã xóa nhóm hạn mức",
+      "bindingUpdated": "Đã cập nhật liên kết triển khai",
+      "testPassed": "Kiểm tra kết nối thành công",
+      "testFailed": "Kiểm tra kết nối gặp sự cố",
+      "loadFailed": "Không thể tải tài khoản nhà cung cấp",
+      "saveFailed": "Không thể lưu tài khoản nhà cung cấp"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT dùng khóa API trả phí theo mức dùng (sk-...). Để đăng nhập gói thuê bao ChatGPT Plus/Pro/Team và theo dõi quota, hãy chọn nhà cung cấp Codex (ChatGPT).",
+    "chatgpt": {
+      "addOrManageButton": "Thêm hoặc quản lý tài khoản ChatGPT",
+      "selectAccountButton": "Chọn tài khoản",
+      "configureConnection": "Cấu hình kết nối ChatGPT / Codex",
+      "noTokenCopyHint": "Thông tin xác thực được lấy trực tiếp qua trang đăng nhập chính thức của OpenAI và mã hóa phía máy chủ. Không cần sao chép auth.json hay token.",
+      "accountSelectorLabel": "Tài khoản ChatGPT / nguồn phiên đăng nhập",
+      "selectorPlaceholder": "Chọn một tài khoản ChatGPT...",
+      "noConnectedAccounts": "Chưa có tài khoản ChatGPT nào được kết nối.",
+      "followCliLabel": "Theo phiên đăng nhập Codex CLI",
+      "followCliActiveHint": "Tài khoản CLI đang dùng: {{account}}",
+      "followCliUnavailable": "Chưa phát hiện phiên Codex CLI trên máy chủ.",
+      "openLoginPage": "Mở lại trang đăng nhập",
+      "cancelLogin": "Hủy đăng nhập",
+      "retryLogin": "Thử lại",
+      "reloginAction": "Đăng nhập lại",
+      "pendingHint": "Hoàn tất đăng nhập, MFA và cấp quyền ở tab trình duyệt vừa mở. Danh sách sẽ tự cập nhật và tài khoản mặc định hiện tại chỉ đổi khi bạn xác nhận Đặt mặc định.",
+      "completedHint": "Đã kết nối {{account}} và chọn sẵn trong biểu mẫu. Nhấn Đặt mặc định nếu bạn muốn chuyển định tuyến sang tài khoản này.",
+      "toastCompleted": "Đã kết nối tài khoản ChatGPT",
+      "startFailed": "Không thể khởi tạo luồng đăng nhập ChatGPT",
+      "selectAccountRequired": "Vui lòng chọn hoặc đăng nhập một tài khoản ChatGPT.",
+      "sessionStatus": {
+        "pending": "Đang chờ xác nhận đăng nhập ChatGPT...",
+        "completed": "Hoàn tất cấp quyền ChatGPT",
+        "cancelled": "Đã hủy đăng nhập ChatGPT",
+        "failed": "Cấp quyền ChatGPT thất bại",
+        "expired": "Phiên đăng nhập ChatGPT đã hết hạn"
+      }
+    },
+    "autoSyncNote": "Tự động đồng bộ mô hình & hạn mức mỗi 10 phút.",
+    "oauth": {
+      "addAccountButton": "Thêm tài khoản {{name}}",
+      "sessionStatus": {
+        "pending": "Đang chờ xác thực {{name}}...",
+        "completed": "Đã xác thực {{name}}",
+        "cancelled": "Đã hủy đăng nhập {{name}}",
+        "failed": "Xác thực {{name}} thất bại",
+        "expired": "Phiên đăng nhập {{name}} đã hết hạn"
+      },
+      "regionLabel": "Khu vực",
+      "deviceCodeInstruction": "Nhập mã này trên trang xác nhận của nhà cung cấp:",
+      "codeCopied": "Đã sao chép mã xác nhận",
+      "toastCompleted": "Đã kết nối tài khoản {{name}} thành công.",
+      "cliPasteInstructions": "Hoàn tất đăng nhập trên trình duyệt, sau đó dán mã xác thực hoặc URL callback vào bên dưới.",
+      "pasteCodePlaceholder": "Dán mã xác thực hoặc URL callback",
+      "submitCode": "Gửi mã",
+      "submittingCode": "Đang gửi...",
+      "importLocalAction": "Nhập phiên cục bộ",
+      "importingLocal": "Đang nhập...",
+      "importLocalSuccess": "Đã nhập tài khoản {{name}}"
+    }
+  },
+  "quotaDashboard": {
+    "title": "Bảng điều khiển hạn mức nhà cung cấp",
+    "subtitle": "Góc nhìn thống nhất trên mọi tài khoản và nhóm hạn mức duy nhất. Nhóm dùng chung chỉ tính một lần, không tính trùng.",
+    "refresh": "Làm mới",
+    "loading": "Đang tải nhóm hạn mức…",
+    "loadFailed": "Không thể tải bảng hạn mức",
+    "empty": "Chưa theo dõi nhóm hạn mức nào. Hãy thêm tài khoản hoặc chạy một yêu cầu để xem giới hạn.",
+    "expiryAlertTitle": "Cần chú ý thông tin xác thực tài khoản",
+    "expiryAlertBody": "{{name}} ({{plugin}}) hiện đang {{status}}.",
+    "filters": {
+      "all": "Tất cả tài khoản",
+      "cli_subscription": "Thuê bao CLI",
+      "api_usage": "Sử dụng API",
+      "local": "Cục bộ",
+      "gateway": "Cổng kết nối"
+    },
+    "summary": {
+      "uniquePools": "Nhóm hạn mức duy nhất",
+      "available": "Sẵn sàng",
+      "nearLimit": "Sắp chạm ngưỡng",
+      "exhaustedOrRestricted": "Cạn kiệt / bị hạn chế",
+      "unknownSource": "Chưa rõ giới hạn",
+      "unitTotals": "Tổng đã loại trùng theo đơn vị",
+      "knownOfTotal": "{{known}} trên {{total}} nhóm có báo giới hạn"
+    },
+    "poolStatus": {
+      "available": "Sẵn sàng",
+      "near_limit": "Sắp chạm ngưỡng",
+      "exhausted": "Đã hết",
+      "restricted": "Bị hạn chế",
+      "unknown": "Chưa rõ"
+    },
+    "source": {
+      "measured": "Đo được",
+      "estimated": "Ước tính",
+      "unknown": "Chưa rõ"
+    },
+    "pool": {
+      "sharedCount": "Dùng chung cho {{count}} triển khai",
+      "reasoningCount": "{{count}} hồ sơ suy luận",
+      "concurrency": "Đồng thời: {{active}} / {{limit}}",
+      "unknownLimit": "Chưa rõ giới hạn (chưa được báo cáo)",
+      "usedOfLimit": "Đã dùng {{used}} / {{limit}}",
+      "remainingLabel": "Còn lại: {{remaining}}",
+      "resetsAt": "Đặt lại {{time}}",
+      "updatedAt": "Cập nhật {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Xem trước & chỉnh sửa tài liệu",
+    "resizePanel": "Thay đổi kích thước bảng tài liệu",
+    "outline": "Mục lục",
+    "showOutline": "Hiện mục lục",
+    "emptyDocument": "Tài liệu này không có đoạn văn bản đọc được.",
+    "emptyWorkbook": "Không tìm thấy trang tính nào.",
+    "emptyDeck": "Không tìm thấy trang trình bày nào.",
+    "slideCounter": "Trang trình bày {{current}} / {{total}}",
+    "pageCounter": "Trang {{current}} / {{total}}",
+    "rendered": "Bản hiển thị",
+    "sourceLines": "Dòng mã nguồn",
+    "htmlSandboxed": "Cô lập HTML sandbox (tắt script)",
+    "selectLineHint": "Nhấp một dòng (hoặc Shift-click dòng thứ hai) để neo bình luận hoặc yêu cầu @AI sửa.",
+    "loadingPdf": "Đang hiển thị PDF...",
+    "resetView": "Đặt lại góc nhìn",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
+    "lockFile": "Khóa file",
+    "unlockFile": "Mở khóa file",
+    "toggleThreads": "Bảng bình luận & AI",
+    "downloadOriginal": "Tải file gốc",
+    "fullscreen": "Toàn màn hình",
+    "exitFullscreen": "Thoát toàn màn hình",
+    "selectRevision": "Lịch sử phiên bản",
+    "restoreRevision": "Khôi phục phiên bản này",
+    "actions": {
+      "openPreview": "Xem trước & bình luận",
+      "review": "Xem xét"
+    },
+    "mode": {
+      "edit": "Chỉnh sửa",
+      "viewOnly": "Chỉ xem"
+    },
+    "status": {
+      "open": "Mở",
+      "aiProcessing": "AI đang xử lý",
+      "pendingReview": "Chờ duyệt",
+      "resolved": "Đã giải quyết",
+      "reanchored": "Đã gắn lại neo",
+      "conflict": "Xung đột"
+    },
+    "intent": {
+      "annotate": "Chỉ chú thích",
+      "editContent": "Sửa nội dung",
+      "annotateBadge": "Chú thích",
+      "contentBadge": "Bản sửa nội dung"
+    },
+    "image": {
+      "pan": "Di chuyển",
+      "rectangle": "Hình chữ nhật",
+      "polygon": "Đa giác",
+      "finishPolygon": "Hoàn tất vùng chọn"
+    },
+    "pdf": {
+      "selectText": "Chọn văn bản",
+      "selectRegion": "Chọn vùng",
+      "textLayer": "Có lớp văn bản",
+      "scannedOnly": "PDF scan (chỉ chú thích)",
+      "rasterPage": "Trang ảnh/scan",
+      "layoutOk": "Kiểm tra bố cục PDF đạt chuẩn",
+      "layoutWarning": "Cảnh báo tràn bố cục PDF"
+    },
+    "xlsx": {
+      "emptyCell": "(ô trống — nhấp hoặc kéo để chọn vùng ô)"
+    },
+    "diff": {
+      "before": "Trước",
+      "after": "Sau"
+    },
+    "notifications": {
+      "restored": "Đã khôi phục thành phiên bản #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Không thể mở tài liệu để xem xét"
+    },
+    "comments": {
+      "title": "Bình luận & Sửa với AI",
+      "showResolved": "Hiện đã giải quyết",
+      "hideResolved": "Ẩn đã giải quyết",
+      "reanchorPrompt": "Chọn lại vùng mới trên tài liệu rồi nhấn xác nhận.",
+      "confirmReanchor": "Gắn vào vùng đã chọn",
+      "noAnchorSelected": "Chọn đoạn chữ, vùng ô hoặc vùng ảnh để bình luận",
+      "placeholderAi": "Nhập bình luận hoặc yêu cầu @AI sửa vùng đã chọn...",
+      "placeholderReadOnly": "Thêm ghi chú xem xét (chỉ có quyền đọc)...",
+      "sendAi": "Yêu cầu @AI",
+      "addComment": "Bình luận",
+      "modelSelect": "Mô hình AI để sửa tài liệu",
+      "remoteConsent": "Gửi ngữ cảnh vùng đã chọn tới provider bên ngoài (xác nhận chính sách dữ liệu).",
+      "empty": "Chưa có luồng bình luận nào trong chế độ hiển thị này.",
+      "reopen": "Mở lại",
+      "resolve": "Đã giải quyết",
+      "reselectRegion": "Chọn lại vùng",
+      "replyPlaceholder": "Trả lời hoặc yêu cầu @AI sửa tiếp...",
+      "replyReadOnlyPlaceholder": "Thêm phản hồi..."
+    },
+    "drive": {
+      "pdfWordOffer": "Tôi có thể xem và trả lời câu hỏi về PDF này. Bạn có muốn tôi chuyển tài liệu sang Word rồi chỉnh sửa theo yêu cầu của bạn không?",
+      "reviewer": "Người xem xét",
+      "addComment": "Thêm nhận xét",
+      "commentPlaceholder": "Nhận xét hoặc yêu cầu AI sửa...",
+      "replyPlaceholder": "Trả lời...",
+      "aiReading": "AI đang đọc và sẽ sửa nếu cần...",
+      "viewDiff": "Xem thay đổi",
+      "hideDiff": "Ẩn thay đổi",
+      "undo": "Hoàn tác"
+    },
+    "remoteConsentDialog": {
+      "title": "Gửi đoạn trích tài liệu tới nhà cung cấp bên ngoài?",
+      "description": "Thao tác này gửi bình luận, các tin nhắn gần đây trong luồng và đoạn trích đã chọn đến nhà cung cấp bên ngoài {{provider}}. Khi xác nhận sửa PDF bằng Word, toàn bộ trang được chọn sẽ được gửi. Bạn có cho phép lần này không?",
+      "postWithoutAi": "Chỉ đăng bình luận (không gửi AI)",
+      "confirm": "Cho phép & gửi AI"
+    }
   }
 }

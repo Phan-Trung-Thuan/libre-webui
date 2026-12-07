@@ -36,6 +36,8 @@ import { POSTGRES_WORK_APPROVALS_MIGRATION } from './postgresWorkApprovalsMigrat
 import { POSTGRES_AUTOMATION_WEBHOOKS_MIGRATION } from './postgresAutomationWebhooksMigration.js';
 import { POSTGRES_WORK_RUN_RESULTS_MIGRATION } from './postgresWorkRunResultsMigration.js';
 import { POSTGRES_WORK_RUN_THINK_MIGRATION } from './postgresWorkRunThinkMigration.js';
+import { POSTGRES_PROVIDER_ACCOUNTS_MIGRATION } from './postgresProviderAccountsMigration.js';
+import { POSTGRES_DOCUMENT_REVIEW_MIGRATION } from './postgresDocumentReviewMigration.js';
 import type { PostgresMigration } from './postgresMigrationTypes.js';
 import { validatePostgresMigrationRegistry } from './postgresMigrations.js';
 
@@ -74,6 +76,8 @@ export const POSTGRES_MIGRATIONS: readonly PostgresMigration[] =
         POSTGRES_AUTOMATION_WEBHOOKS_MIGRATION,
         POSTGRES_WORK_RUN_RESULTS_MIGRATION,
         POSTGRES_WORK_RUN_THINK_MIGRATION,
+        POSTGRES_PROVIDER_ACCOUNTS_MIGRATION,
+        POSTGRES_DOCUMENT_REVIEW_MIGRATION,
       ].map(migration => Object.freeze({ ...migration }))
     )
   );

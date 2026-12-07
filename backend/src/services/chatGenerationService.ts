@@ -25,6 +25,7 @@ import agentCliService from './agentCliService.js';
 import ollamaService from './ollamaService.js';
 import { personaService } from './personaService.js';
 import pluginService from './pluginService.js';
+import { ProviderAccountError } from './providerAccountService.js';
 import preferencesService from './preferencesService.js';
 import type {
   ChatMessage,
@@ -42,6 +43,11 @@ import { throwIfChatGenerationCancelled } from '../utils/chatCancellation.js';
 import type { DecisionQuestions } from '../utils/decisionProtocol.js';
 import type { OllamaModelDefaults } from '../utils/ollamaModelDefaults.js';
 import { getDecisionService, type DecisionTarget } from './decisionService.js';
+import {
+  AUTO_CHAT_MODEL,
+  resolveAutoChatTarget,
+  type AutoChatRequirements,
+} from './autoRoutingService.js';
 
 const logger = createLogger('services:chat-generation-service');
 
@@ -52,11 +58,23 @@ export interface GenerationTarget {
   pluginVariables: Record<string, string | number | boolean>;
   providerType?: ChatProviderType;
   providerId?: string;
+  autoRouted?: boolean;
+  autoAffinity?: AutoChatRequirements['affinity'];
   /**
    * Set when the model is a decision model: it answers typed questions with
    * probabilities through its decision API, never through chat.
    */
   decision?: GenerationDecisionTarget;
+}
+
+export function autoRouteMetadata(target: GenerationTarget) {
+  return target.autoRouted
+    ? {
+        autoRouted: true,
+        ...(target.autoAffinity ? { autoAffinity: target.autoAffinity } : {}),
+        chatProviderId: target.providerId ?? 'ollama',
+      }
+    : undefined;
 }
 
 export type GenerationDecisionTarget = DecisionTarget & {
@@ -187,8 +205,47 @@ class ChatGenerationService {
     options: GenerationOptions = {},
     providerSelection?: ChatProviderSelection,
     signal?: AbortSignal,
-    { allowDecisionModels = false }: { allowDecisionModels?: boolean } = {}
+    {
+      allowDecisionModels = false,
+      autoRequirements,
+    }: {
+      allowDecisionModels?: boolean;
+      autoRequirements?: AutoChatRequirements;
+    } = {}
   ): Promise<GenerationTarget> {
+    if (sessionModel === AUTO_CHAT_MODEL) {
+      const route = await resolveAutoChatTarget(
+        userId,
+        options,
+        autoRequirements ?? { localOnly: true },
+        signal
+      );
+      const target = await this.prepareGenerationTarget(
+        route.model,
+        userId,
+        route.accountId ? { ...options, accountId: route.accountId } : options,
+        route.provider,
+        signal
+      );
+      if (route.provider.providerType === 'plugin' && !target.activePlugin)
+        throw new ProviderAccountError(
+          'The selected Auto provider is no longer available.',
+          409
+        );
+      return {
+        ...target,
+        autoRouted: true,
+        ...(route.sessionBound &&
+          route.provider.providerId &&
+          route.accountId && {
+            autoAffinity: {
+              model: route.model,
+              providerId: route.provider.providerId,
+              accountId: route.accountId,
+            },
+          }),
+      };
+    }
     // A persona session's provider binding describes the persona
     // pseudo-model, not its backing model (the UI historically stamped
     // "ollama" on every persona). The backing model's own name decides
@@ -486,7 +543,9 @@ class ChatGenerationService {
 
         if (
           pluginFallbackPolicy === 'disabled' ||
-          target.providerType !== undefined
+          target.autoRouted ||
+          target.providerType !== undefined ||
+          pluginError instanceof ProviderAccountError
         ) {
           throw pluginError;
         }

@@ -1,4 +1,34 @@
 {
+  "modelKnowledge": {
+    "edit": "Edit model profile",
+    "evaluator": "Benchmark researcher",
+    "disabled": "Off",
+    "evaluatorHelp": "Choosing a model enables background research for new catalog entries. Web Search receives model names, and the selected model receives public search excerpts. Research can use the evaluator’s quota.",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "phrases": "Enter comma-separated task phrases",
+    "noEvidence": "No public benchmark evidence recorded."
+  },
+  "autoRouting": {
+    "model": "Auto routing"
+  },
+  "setupAssistant": {
+    "title": "Setup Assistant",
+    "request": "What would you like to configure?",
+    "placeholder": "Connect Gemini or change the language to English",
+    "plan": "Review action",
+    "apply": "Apply action",
+    "done": "Settings updated.",
+    "failed": "Could not apply the setting.",
+    "unsupported": "Try one action at a time. You can change language or theme, open Ollama models, or connect Claude, Gemini, or Codex.",
+    "undo": "Undo",
+    "actions": {
+      "provider": "Open {{value}} in Accounts. Continue with the provider?s sign-in flow there.",
+      "language": "Set the interface language to {{value}}.",
+      "theme": "Set the theme to {{value}}.",
+      "models": "Open the local model manager."
+    }
+  },
   "common": {
     "provider": "プロバイダー",
     "agent": "エージェント",
@@ -42,7 +72,8 @@
     "home": "ホーム",
     "more": "多",
     "reasoning": "推論",
-    "skipToContent": "コンテンツへスキップ"
+    "skipToContent": "コンテンツへスキップ",
+    "hide": "Hide"
   },
   "brand": {
     "name": "Libre WebUI",
@@ -337,7 +368,9 @@
         "webpageAttached": "ウェブページを添付しました",
         "attachFailed": "添付できませんでした",
         "attachKnowledge": "ナレッジを添付",
-        "noCollections": "コレクションがまだありません — 設定 → ドキュメントで作成"
+        "noCollections": "コレクションがまだありません — 設定 → ドキュメントで作成",
+        "unsupportedFileType": "Unsupported file type.",
+        "documentsAttachedCount": "Attached {{count}} files"
       },
       "voiceInput": "音声入力",
       "voiceStop": "聞き取りを停止",
@@ -350,7 +383,8 @@
       "toolsOff": "このメッセージでモデルにツールを呼び出させる",
       "thinkingOn": "思考オン ({{level}})",
       "thinkingOff": "回答前に考える",
-      "thinkingUpdateFailed": "思考の設定を更新できませんでした"
+      "thinkingUpdateFailed": "思考の設定を更新できませんでした",
+      "dropFiles": "Drop files anywhere to attach"
     },
     "session": {
       "new": "新しいチャット",
@@ -701,7 +735,8 @@
       "sessions": "セッション",
       "apiKeys": "APIキー",
       "notifications": "通知",
-      "ollamaDisabled": "Ollama は管理者によって無効化されています"
+      "ollamaDisabled": "Ollama は管理者によって無効化されています",
+      "accounts": "Accounts"
     },
     "appearance": {
       "title": "外観",
@@ -924,7 +959,9 @@
         "enterKey": "APIキーを入力してください"
       },
       "variables": "Variables",
-      "dismissError": "エラーを閉じる"
+      "dismissError": "エラーを閉じる",
+      "oauthSeparationHint": "Plugins manage API key & custom providers; OAuth subscription accounts are managed in Accounts.",
+      "openAccountsTab": "Open Accounts"
     },
     "generation": {
       "title": "生成オプション",
@@ -1356,6 +1393,30 @@
       "emailMentionsHint": "チャンネルで自分がメンションされたらメールで知らせます。",
       "emailAutomations": "自動化の実行結果",
       "emailAutomationsHint": "自動化が実行されるたびに、成功・失敗を問わず結果をメールで知らせます。"
+    },
+    "accounts": {
+      "title": "OAuth accounts",
+      "description": "Sign in with official OAuth subscription accounts and switch defaults or track quotas for Chat.",
+      "apiKeySeparationHint": "API key providers (OpenAI API, Anthropic Claude, Gemini, DeepSeek) are managed in Plugins.",
+      "openPluginsTab": "Open Plugins",
+      "providersLabel": "OAuth providers",
+      "noProviders": "No OAuth providers available.",
+      "cliInstall": {
+        "installButton": "{{cli}} をインストール",
+        "installingButton": "{{cli}} をインストール中...",
+        "installingWithProgress": "{{cli}} をインストール中 ({{percent}}%)",
+        "installSuccess": "{{cli}} をインストールしました",
+        "installFailed": "{{cli}} のインストールに失敗しました",
+        "stages": {
+          "starting": "{{cli}} のインストールを準備しています...",
+          "fetching_manifest": "{{cli}} の最新リリースを確認しています...",
+          "downloading": "{{cli}} をダウンロードしています...",
+          "verifying": "{{cli}} のチェックサムと実行環境を検証しています...",
+          "extracting": "{{cli}} を展開しています...",
+          "completed": "{{cli}} をインストールしました",
+          "failed": "{{cli}} のインストールに失敗しました"
+        }
+      }
     }
   },
   "models": {
@@ -4200,5 +4261,342 @@
     "switchToDark": "ダークモードに切り替え",
     "switchToAmoled": "ピュアブラックモードに切り替え",
     "switchToCelestial": "セレスティアルモードに切り替え"
+  },
+  "providerAccounts": {
+    "title": "プロバイダーアカウント",
+    "subtitle": "{{name}} の独立した認証情報、請求境界、モデルデプロイ、クォータプールを管理します。",
+    "addAccount": "アカウントを追加",
+    "editAccount": "アカウントを編集",
+    "emptyTitle": "プロバイダーアカウントがまだ設定されていません。",
+    "emptyDescription": "API利用、CLIサブスクリプション、ローカル、またはゲートウェイアカウントを分離して追加し、上限やデフォルト切替を安全に管理します。",
+    "refresh": "更新",
+    "showQuotaOverview": "クォータ概要",
+    "hideQuotaOverview": "クォータ概要を隠す",
+    "defaultBadge": "デフォルト",
+    "planLabel": "プラン",
+    "expiryWarning": "トークンの有効期限が近いか切れています。再認証または認証情報を更新してください。",
+    "revokedNote": "失効時に認証情報は消去されました。再接続するには新しいアカウントを作成してください。",
+    "revokeConfirmMessage": "失効すると暗号化されたシークレットが消去され、置き換えるまで実行が安全にブロックされます。",
+    "billingGroups": {
+      "cli_subscription": "CLIサブスクリプション",
+      "cli_subscription_hint": "サブスクリプション型CLIプランは従量課金APIアカウントから分離されます。",
+      "api_usage": "API利用アカウント",
+      "api_usage_hint": "従量課金のAPI認証情報はサブスクリプションと独立して追跡されます。",
+      "local": "ローカルランタイム",
+      "local_hint": "ローカルバイナリ、デスクトップランタイム、デバイスセッション。",
+      "gateway": "ゲートウェイ・プロキシ",
+      "gateway_hint": "ワークスペースゲートウェイと共有マルチモデルルーター。"
+    },
+    "authTypes": {
+      "api_key": "APIキー",
+      "oauth": "OAuth",
+      "device_login": "デバイスログイン",
+      "local_cli": "ローカルCLI",
+      "gateway": "ゲートウェイ"
+    },
+    "statuses": {
+      "active": "有効",
+      "disabled": "無効",
+      "expired": "期限切れ",
+      "revoked": "失効済み",
+      "rate_limited": "レート制限中",
+      "error": "エラー"
+    },
+    "actions": {
+      "test": "テスト",
+      "testing": "テスト中",
+      "setDefault": "デフォルトに設定",
+      "edit": "編集",
+      "revoke": "失効",
+      "confirmRevoke": "失効を確認",
+      "cancelRevoke": "キャンセル",
+      "delete": "削除",
+      "syncCatalog": "モデル同期",
+      "manageHierarchy": "モデルとクォータプール",
+      "hideHierarchy": "階層を隠す"
+    },
+    "form": {
+      "displayName": "表示名",
+      "displayNamePlaceholder": "例: 個人Pro CLI または 本番APIキー",
+      "authType": "認証方式",
+      "billingKind": "請求・プラン分離",
+      "planName": "プラン名",
+      "planNamePlaceholder": "例: Plus, Team, Tier 3, Free",
+      "secret": "シークレット / トークン",
+      "secretPlaceholder": "APIキーまたはアクセストークンを貼り付け（編集時は空欄で維持）",
+      "expiresAt": "トークン有効期限（任意）",
+      "setAsDefault": "このプロバイダーのデフォルトアカウントに設定",
+      "showSecret": "シークレットを表示",
+      "hideSecret": "シークレットを隠す",
+      "save": "アカウントを保存",
+      "create": "アカウントを作成",
+      "cancel": "キャンセル"
+    },
+    "hierarchy": {
+      "title": "階層型モデルカタログとバインディング",
+      "empty": "このアカウントに同期されたモデルがありません。「モデル同期」をクリックして正規IDを生成してください。",
+      "canonicalId": "正規ID",
+      "poolBinding": "クォータプール",
+      "unassignedPool": "未割り当て",
+      "reasoningProfiles": "推論プロファイル"
+    },
+    "pools": {
+      "title": "クォータプール",
+      "addPool": "クォータプールを追加 / 更新",
+      "poolKey": "プールキー",
+      "displayName": "プール名",
+      "scopeKind": "スコープ",
+      "unit": "単位",
+      "sourceKind": "計測ソース",
+      "concurrencyLimit": "同時実行上限（任意）",
+      "windowLabel": "ウィンドウ1ラベル",
+      "windowType": "ウィンドウ種別",
+      "windowLimit": "上限（不明な場合は空欄）",
+      "windowUsed": "使用済み（任意）",
+      "windowRemaining": "残り（任意）",
+      "window2Label": "ウィンドウ2ラベル（任意）",
+      "window2Limit": "ウィンドウ2上限",
+      "window2Used": "ウィンドウ2使用済み",
+      "savePool": "プールを保存",
+      "deletePool": "プールを削除",
+      "attachedDeployments": "{{count}} モデル",
+      "scopeKinds": {
+        "account": "アカウント全体",
+        "shared_models": "複数モデルで共有",
+        "model": "単一モデル",
+        "reasoning_profile": "推論プロファイル"
+      },
+      "units": {
+        "requests": "リクエスト",
+        "tokens": "トークン",
+        "compute_units": "計算単位",
+        "credits": "クレジット"
+      },
+      "windowTypes": {
+        "rolling": "ローリング",
+        "fixed": "固定"
+      }
+    },
+    "toast": {
+      "created": "プロバイダーアカウントを作成しました",
+      "updated": "プロバイダーアカウントを更新しました",
+      "defaultSwitched": "デフォルトアカウントを更新しました",
+      "revoked": "アカウントを失効しシークレットを消去しました",
+      "deleted": "プロバイダーアカウントを削除しました",
+      "synced": "モデルカタログを同期しました",
+      "poolSaved": "クォータプールを保存しました",
+      "poolDeleted": "クォータプールを削除しました",
+      "bindingUpdated": "デプロイのバインディングを更新しました",
+      "testPassed": "接続テストに成功しました",
+      "testFailed": "接続テストで問題が検出されました",
+      "loadFailed": "プロバイダーアカウントの読み込みに失敗しました",
+      "saveFailed": "プロバイダーアカウントの保存に失敗しました"
+    },
+    "openaiApiSeparationNote": "OpenAI GPT は従量課金 API キー (sk-...) を使用します。ChatGPT サブスクリプションとクォータ追跡には Codex (ChatGPT) を設定してください。",
+    "chatgpt": {
+      "addOrManageButton": "ChatGPT アカウントを追加または管理",
+      "selectAccountButton": "アカウントを選択",
+      "configureConnection": "ChatGPT / Codex 接続を設定",
+      "noTokenCopyHint": "認証情報は OpenAI 公式ログインから取得されサーバー側で暗号化されます。auth.json やトークンのコピーは不要です。",
+      "accountSelectorLabel": "ChatGPT アカウント / ログインソース",
+      "selectorPlaceholder": "ChatGPT アカウントを選択...",
+      "noConnectedAccounts": "接続済みの ChatGPT アカウントはありません。",
+      "followCliLabel": "Codex CLI ログインに追従",
+      "followCliActiveHint": "有効な CLI アカウント: {{account}}",
+      "followCliUnavailable": "サーバー上で有効な Codex CLI セッションが見つかりません。",
+      "openLoginPage": "サインインページを開く",
+      "cancelLogin": "サインインをキャンセル",
+      "retryLogin": "再試行",
+      "reloginAction": "再サインイン",
+      "pendingHint": "開いたタブでサインイン・MFA・同意を完了してください。既定アカウントは「既定に設定」を確定するまで変更されません。",
+      "completedHint": "{{account}} を接続しフォームで選択しました。切り替えるには「既定に設定」をクリックしてください。",
+      "toastCompleted": "ChatGPT アカウントを接続しました",
+      "startFailed": "ChatGPT サインインを開始できませんでした",
+      "selectAccountRequired": "先に ChatGPT アカウントを選択またはサインインしてください。",
+      "sessionStatus": {
+        "pending": "ChatGPT の認可を待機しています...",
+        "completed": "ChatGPT の認可が完了しました",
+        "cancelled": "ChatGPT サインインがキャンセルされました",
+        "failed": "ChatGPT の認可に失敗しました",
+        "expired": "ChatGPT サインインセッションの有効期限が切れました"
+      }
+    },
+    "autoSyncNote": "Auto-syncs models & quotas every 10 min.",
+    "oauth": {
+      "addAccountButton": "Add {{name}} account",
+      "regionLabel": "Region",
+      "deviceCodeInstruction": "Enter this code on the provider verification page:",
+      "codeCopied": "Verification code copied",
+      "toastCompleted": "Signed in to {{name}} account successfully.",
+      "cliPasteInstructions": "ブラウザーでサインインを完了し、下の欄に認証コードまたはコールバック URL を貼り付けてください。",
+      "pasteCodePlaceholder": "認証コードまたはコールバック URL を貼り付け",
+      "submitCode": "送信",
+      "submittingCode": "送信中...",
+      "importLocalAction": "ローカルセッションをインポート",
+      "importingLocal": "インポート中...",
+      "importLocalSuccess": "{{name}} アカウントをインポートしました"
+    }
+  },
+  "quotaDashboard": {
+    "title": "プロバイダークォータダッシュボード",
+    "subtitle": "全アカウントと一意のクォータプールを統合表示します。共有プールは重複計上せず1回だけ集計されます。",
+    "refresh": "更新",
+    "loading": "クォータプールを読み込み中…",
+    "loadFailed": "クォータダッシュボードの読み込みに失敗しました",
+    "empty": "追跡中のクォータプールはありません。アカウントを追加するかリクエストを実行してください。",
+    "expiryAlertTitle": "アカウント認証の確認が必要です",
+    "expiryAlertBody": "{{name}} ({{plugin}}) は {{status}} です。",
+    "filters": {
+      "all": "全アカウント",
+      "cli_subscription": "CLIサブスク",
+      "api_usage": "API利用",
+      "local": "ローカル",
+      "gateway": "ゲートウェイ"
+    },
+    "summary": {
+      "uniquePools": "一意のプール",
+      "available": "利用可能",
+      "nearLimit": "上限間近",
+      "exhaustedOrRestricted": "枯渇 / 制限中",
+      "unknownSource": "上限不明",
+      "unitTotals": "単位別の重複排除合計",
+      "knownOfTotal": "{{total}} プール中 {{known}} 件が上限を報告"
+    },
+    "poolStatus": {
+      "available": "利用可能",
+      "near_limit": "上限間近",
+      "exhausted": "枯渇",
+      "restricted": "制限中",
+      "unknown": "不明"
+    },
+    "source": {
+      "measured": "実測",
+      "estimated": "推定",
+      "unknown": "不明"
+    },
+    "pool": {
+      "sharedCount": "{{count}} デプロイで共有",
+      "reasoningCount": "{{count}} 推論プロファイル",
+      "concurrency": "同時実行: {{active}} / {{limit}}",
+      "unknownLimit": "上限不明（未報告）",
+      "usedOfLimit": "使用 {{used}} / {{limit}}",
+      "remainingLabel": "残り: {{remaining}}",
+      "resetsAt": "リセット {{time}}",
+      "updatedAt": "更新 {{time}}"
+    }
+  },
+  "documentReview": {
+    "panelLabel": "Document Preview & Review",
+    "resizePanel": "Resize document panel",
+    "outline": "Outline",
+    "showOutline": "Show outline",
+    "emptyDocument": "This document has no readable paragraphs.",
+    "emptyWorkbook": "No worksheets found.",
+    "emptyDeck": "No slides found.",
+    "slideCounter": "Slide {{current}} of {{total}}",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "rendered": "Rendered",
+    "sourceLines": "Source lines",
+    "htmlSandboxed": "Isolated HTML sandbox (scripts disabled)",
+    "selectLineHint": "Click any line (or Shift-click a second line) to anchor a comment or @AI edit.",
+    "loadingPdf": "Rendering PDF...",
+    "resetView": "Reset view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "lockFile": "Lock file",
+    "unlockFile": "Unlock file",
+    "toggleThreads": "Comments & AI panel",
+    "downloadOriginal": "Download original",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "selectRevision": "Revision history",
+    "restoreRevision": "Restore this version",
+    "actions": {
+      "openPreview": "Preview & comment",
+      "review": "Review"
+    },
+    "mode": {
+      "edit": "Edit",
+      "viewOnly": "View only"
+    },
+    "status": {
+      "open": "Open",
+      "aiProcessing": "AI processing",
+      "pendingReview": "Pending review",
+      "resolved": "Resolved",
+      "reanchored": "Re-anchored",
+      "conflict": "Conflict"
+    },
+    "intent": {
+      "annotate": "Annotate only",
+      "editContent": "Edit content",
+      "annotateBadge": "Annotation",
+      "contentBadge": "Content revision"
+    },
+    "image": {
+      "pan": "Pan",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "finishPolygon": "Complete shape"
+    },
+    "pdf": {
+      "selectText": "Select text",
+      "selectRegion": "Select region",
+      "textLayer": "Text layer",
+      "scannedOnly": "Scanned PDF (annotation only)",
+      "rasterPage": "Image/scan page",
+      "layoutOk": "PDF layout check passed",
+      "layoutWarning": "PDF layout overflow warning"
+    },
+    "xlsx": {
+      "emptyCell": "(empty cell — click or drag cells to select a range)"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After"
+    },
+    "notifications": {
+      "restored": "Restored as revision #{{rev}}"
+    },
+    "errors": {
+      "openFailed": "Failed to open document for review"
+    },
+    "comments": {
+      "title": "Comments & AI Edits",
+      "showResolved": "Show resolved",
+      "hideResolved": "Hide resolved",
+      "reanchorPrompt": "Select the new target region in the document, then confirm.",
+      "confirmReanchor": "Attach to selected region",
+      "noAnchorSelected": "Select text, cells, or a region to comment",
+      "placeholderAi": "Describe comment or @AI edit request for the selected region...",
+      "placeholderReadOnly": "Add a review note (read-only access)...",
+      "sendAi": "Ask @AI",
+      "addComment": "Comment",
+      "modelSelect": "AI model for document edits",
+      "remoteConsent": "Send selected region excerpts to external provider (remote data policy confirmation).",
+      "empty": "No comment threads in this view yet.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "reselectRegion": "Re-select region",
+      "replyPlaceholder": "Reply or follow-up @AI edit...",
+      "replyReadOnlyPlaceholder": "Add reply..."
+    },
+    "drive": {
+      "pdfWordOffer": "この PDF はここで確認できます。Word 文書に変換して、そこでご希望の変更を加えますか？",
+      "reviewer": "Reviewer",
+      "addComment": "Add a comment",
+      "commentPlaceholder": "Comment or ask AI to edit...",
+      "replyPlaceholder": "Reply...",
+      "aiReading": "AI is reading and updating if needed...",
+      "viewDiff": "View changes",
+      "hideDiff": "Hide changes",
+      "undo": "Undo"
+    },
+    "remoteConsentDialog": {
+      "title": "Send document excerpt to external provider?",
+      "description": "Posting this comment with AI will send the selected excerpt and comment to external provider {{provider}}. Allow for this action?",
+      "postWithoutAi": "Post without AI",
+      "confirm": "Allow & send to AI"
+    }
   }
 }

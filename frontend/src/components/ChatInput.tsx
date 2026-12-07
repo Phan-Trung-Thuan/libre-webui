@@ -38,7 +38,8 @@ import { Button } from '@/components/ui';
 import { unlockTTSAudioPlayback } from '@/utils/ttsBatching';
 import { CodeAwareTextarea } from './CodeAwareTextarea';
 import { MediaUpload } from './MediaUpload';
-import { DocumentIndicator } from './DocumentIndicator';
+import { ComposerDocumentCards } from './ComposerDocumentCards';
+import { uploadChatDroppedFiles } from '@/utils/chatDocumentDrop';
 import { StructuredOutput } from './StructuredOutput';
 import { ModelSelector } from './ModelSelector';
 import { ThinkingSelector } from './ThinkingSelector';
@@ -72,7 +73,9 @@ import {
 import { ComposerToolsMenu } from './composer/ComposerToolsMenu';
 import {
   composerSendButtonClass,
+  composerStopButtonClass,
   composerSurfaceClass,
+  composerTextareaClass,
 } from './composer/composerStyles';
 import {
   DEFAULT_COMPOSER_TOOLS,
@@ -94,6 +97,7 @@ import { createLogger } from '@/utils/logger';
 import {
   chatModelOptionKey,
   isChatModelSelectionAvailable,
+  withAutoChatModel,
   chatModelSelectionFromKey,
   chatModelSelectionFromSession,
   chatModelSelectionKey,
@@ -185,6 +189,25 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [hasImageGenPlugins, setHasImageGenPlugins] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
+  const composerDragDepthRef = useRef(0);
+  const [composerDragging, setComposerDragging] = useState(false);
+
+  useEffect(() => {
+    const resetComposerDrag = () => {
+      composerDragDepthRef.current = 0;
+      setComposerDragging(false);
+    };
+    window.addEventListener('drop', resetComposerDrag, { capture: true });
+    window.addEventListener('dragend', resetComposerDrag, { capture: true });
+    window.addEventListener('blur', resetComposerDrag);
+    return () => {
+      window.removeEventListener('drop', resetComposerDrag, { capture: true });
+      window.removeEventListener('dragend', resetComposerDrag, {
+        capture: true,
+      });
+      window.removeEventListener('blur', resetComposerDrag);
+    };
+  }, []);
   // With the artifact panel splitting the screen, the composer can sit in a
   // narrow column while the viewport is wide, so viewport breakpoints say
   // nothing about the room it actually has. Measure the composer itself and
@@ -247,7 +270,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     ]
   );
   const selectorModels = useMemo(
-    () => withUnavailableChatModel(models, sessionSelection),
+    () => withUnavailableChatModel(withAutoChatModel(models), sessionSelection),
     [models, sessionSelection]
   );
   const sessionModelKey = sessionSelection.model
@@ -627,6 +650,14 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         currentSession?.id
       );
       if (response.success) {
+        if (response.data) {
+          useChatStore
+            .getState()
+            .addDraftDocument(
+              currentSession?.id || '__welcome__',
+              response.data
+            );
+        }
         toast.success(t('chat.input.menu.documentAttached'));
         window.dispatchEvent(new Event('libre:documents-updated'));
       } else {
@@ -969,8 +1000,58 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             />
           )}
           <form onSubmit={handleSubmit}>
-            {/* Unified Input Container: text row above, controls row below. */}
-            <div data-composer-box='' className={composerSurfaceClass}>
+            {/* Unified Input Container: attachments, text row, controls row below. */}
+            <div
+              data-composer-box=''
+              onDragEnter={e => {
+                if (!e.dataTransfer?.types?.includes('Files')) return;
+                e.preventDefault();
+                composerDragDepthRef.current += 1;
+                setComposerDragging(true);
+              }}
+              onDragOver={e => {
+                if (!e.dataTransfer?.types?.includes('Files')) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+              }}
+              onDragLeave={e => {
+                if (!e.dataTransfer?.types?.includes('Files')) return;
+                e.preventDefault();
+                composerDragDepthRef.current = Math.max(
+                  0,
+                  composerDragDepthRef.current - 1
+                );
+                if (composerDragDepthRef.current === 0) {
+                  setComposerDragging(false);
+                }
+              }}
+              onDrop={e => {
+                composerDragDepthRef.current = 0;
+                setComposerDragging(false);
+                if (!e.dataTransfer?.files?.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void (async () => {
+                  setUploadingDocument(true);
+                  try {
+                    await uploadChatDroppedFiles(
+                      e.dataTransfer.files,
+                      currentSession?.id,
+                      t
+                    );
+                  } finally {
+                    setUploadingDocument(false);
+                  }
+                })();
+              }}
+              className={cn(
+                composerSurfaceClass,
+                '@container',
+                composerDragging &&
+                  'ring-2 ring-primary-500 border-primary-500 bg-primary-500/5'
+              )}
+            >
+              <ComposerDocumentCards sessionId={currentSession?.id} />
               {/* Text Input Area */}
               <ComposerSuggestions
                 ref={suggestionsRef}
@@ -991,11 +1072,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 placeholder={t('chat.input.placeholder')}
                 aria-label={t('chat.input.placeholder')}
                 disabled={disabled}
-                className='m-0! block w-full min-h-9 max-h-[160px] resize-none rounded-none! border-0! bg-transparent! px-2! pt-1.5! pb-2! shadow-none! scrollbar-thin scrollbar-thumb-gray-300 placeholder:text-ink-subtle focus:border-0! focus:bg-transparent! focus:shadow-none! focus:ring-0! dark:scrollbar-thumb-dark-400 text-[0.9375rem] leading-relaxed touch-manipulation'
+                className={composerTextareaClass}
                 rows={1}
               />
 
-              <div className='flex items-center gap-1.5'>
+              <div className='flex flex-wrap items-center gap-1.5'>
                 {/* Attach menu - Integrated Left */}
                 <div ref={attachMenuRef} className='relative shrink-0'>
                   <Button
@@ -1270,7 +1351,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
                 {/* Integrated Controls Row — icons grouped on the left in the
                   same order as the new-chat composer; model + send stay right. */}
-                <div className='flex min-w-0 flex-1 flex-wrap items-center gap-1 sm:gap-1.5'>
+                <div className='contents'>
                   {/* Thinking level */}
                   {thinkingAvailable && (
                     <ThinkingSelector
@@ -1420,58 +1501,55 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     />
                   )}
 
-                  <div className='min-w-0 flex-1' />
+                  <div
+                    data-testid='composer-model-send'
+                    className='ms-auto flex min-w-0 items-center justify-end gap-1.5 sm:flex-[1_1_11rem] sm:@[30rem]:w-56 sm:@[30rem]:flex-none'
+                  >
+                    {/* Model Selector - Integrated */}
+                    {currentSession && selectorModels.length > 0 && (
+                      <div className='hidden min-w-0 flex-1 sm:block'>
+                        <ModelSelector
+                          models={selectorModels}
+                          selectedModel={sessionModelKey}
+                          onModelChange={handleModelOrPersonaChange}
+                          getModelValue={chatModelOptionKey}
+                          currentPersona={currentPersona}
+                          className='w-full'
+                          compact
+                          showImageGen={showImageGeneration}
+                        />
+                      </div>
+                    )}
 
-                  {/* Model Selector - Integrated */}
-                  {currentSession && selectorModels.length > 0 && (
-                    <div className='hidden sm:block'>
-                      <ModelSelector
-                        models={selectorModels}
-                        selectedModel={sessionModelKey}
-                        onModelChange={handleModelOrPersonaChange}
-                        getModelValue={chatModelOptionKey}
-                        currentPersona={currentPersona}
-                        className='min-w-[150px] max-w-[230px]'
-                        compact
-                        showImageGen={showImageGeneration}
-                      />
-                    </div>
-                  )}
-
-                  {/* Send/Stop Button - Integrated Right */}
-                  {isGenerating ? (
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      onClick={handleStopGeneration}
-                      className={cn(
-                        'h-9 w-9 p-0 rounded-full shrink-0 flex items-center justify-center',
-                        'bg-red-50 dark:bg-red-900/20',
-                        'text-red-500 dark:text-red-400',
-                        'hover:bg-red-100 dark:hover:bg-red-900/30',
-                        'transition-colors duration-150 touch-manipulation'
-                      )}
-                      title={t('chat.input.stopGeneration')}
-                      aria-label={t('chat.input.stopGeneration')}
-                    >
-                      <Square className='h-4 w-4' />
-                    </Button>
-                  ) : (
-                    <Button
-                      type='submit'
-                      variant='primary'
-                      size='sm'
-                      disabled={
-                        !message.trim() || disabled || !sessionModelAvailable
-                      }
-                      className={composerSendButtonClass}
-                      title={t('chat.input.sendMessage')}
-                      aria-label={t('chat.input.sendMessage')}
-                    >
-                      <ArrowUp className='h-4 w-4' />
-                    </Button>
-                  )}
+                    {/* Send/Stop Button - Integrated Right */}
+                    {isGenerating ? (
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='sm'
+                        onClick={handleStopGeneration}
+                        className={composerStopButtonClass}
+                        title={t('chat.input.stopGeneration')}
+                        aria-label={t('chat.input.stopGeneration')}
+                      >
+                        <Square className='h-4 w-4' />
+                      </Button>
+                    ) : (
+                      <Button
+                        type='submit'
+                        variant='primary'
+                        size='sm'
+                        disabled={
+                          !message.trim() || disabled || !sessionModelAvailable
+                        }
+                        className={composerSendButtonClass}
+                        title={t('chat.input.sendMessage')}
+                        aria-label={t('chat.input.sendMessage')}
+                      >
+                        <ArrowUp className='h-4 w-4' />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1488,7 +1566,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             </p>
           )}
 
-          {/* Mobile-only Model Selector */}
           {currentSession && selectorModels.length > 0 && (
             <div className='mt-3 sm:hidden'>
               <ModelSelector
@@ -1505,7 +1582,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           )}
 
           <div className='mt-1.5 flex min-h-4 items-center justify-center gap-2 text-[10px] text-ink-subtle'>
-            <DocumentIndicator sessionId={currentSession?.id} />
             <div className='text-center leading-relaxed'>
               <span>
                 {assistantName

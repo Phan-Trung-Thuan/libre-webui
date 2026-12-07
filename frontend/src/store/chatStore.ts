@@ -18,8 +18,10 @@
 import { create } from 'zustand';
 import {
   GenerationOptions,
+  ChatDocumentAttachment,
   ChatSession,
   ChatMessage,
+  DocumentSummary,
   OllamaModel,
   GenerationStatistics,
   Persona,
@@ -47,6 +49,7 @@ import {
   updateMessageStatisticsInChatState,
 } from '@/store/chatStoreHelpers';
 import {
+  AUTO_CHAT_MODEL,
   chatModelSelectionFromModel,
   findChatModelForSelection,
 } from '@/utils/chatModelSelection';
@@ -54,6 +57,7 @@ import {
   modelVisibilityKey,
   orderModelsByCatalogPriority,
 } from '@/utils/modelVisibility';
+import { OAUTH_ONLY_PLUGIN_IDS } from '@/utils/providerQuotas';
 import { isCompactionSummaryContent } from '@/utils/contextUsage';
 import type { ModelPresentation } from '@/utils/api/modelApi';
 
@@ -76,6 +80,10 @@ interface ChatState {
   sessions: ChatSession[];
   draftSessionSettings: DraftSessionSettings;
   setDraftSessionSettings: (settings: DraftSessionSettings) => void;
+  draftDocumentsBySession: Record<string, DocumentSummary[]>;
+  addDraftDocument: (sessionKey: string, doc: DocumentSummary) => void;
+  removeDraftDocument: (sessionKey: string, docId: string) => void;
+  consumeDraftDocuments: (sessionKey: string) => ChatDocumentAttachment[];
   currentSession: ChatSession | null;
   setCurrentSession: (session: ChatSession | null) => void;
   createSession: (
@@ -211,6 +219,53 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setDraftSessionSettings: (settings: DraftSessionSettings) => {
     set({ draftSessionSettings: settings });
+  },
+
+  draftDocumentsBySession: {},
+
+  addDraftDocument: (sessionKey: string, doc: DocumentSummary) => {
+    const key = sessionKey || '__welcome__';
+    set(state => {
+      const existing = state.draftDocumentsBySession[key] ?? [];
+      if (existing.some(item => item.id === doc.id)) return state;
+      return {
+        draftDocumentsBySession: {
+          ...state.draftDocumentsBySession,
+          [key]: [...existing, doc],
+        },
+      };
+    });
+  },
+
+  removeDraftDocument: (sessionKey: string, docId: string) => {
+    const key = sessionKey || '__welcome__';
+    set(state => {
+      const existing = state.draftDocumentsBySession[key];
+      if (!existing) return state;
+      return {
+        draftDocumentsBySession: {
+          ...state.draftDocumentsBySession,
+          [key]: existing.filter(item => item.id !== docId),
+        },
+      };
+    });
+  },
+
+  consumeDraftDocuments: (sessionKey: string): ChatDocumentAttachment[] => {
+    const key = sessionKey || '__welcome__';
+    const existing = get().draftDocumentsBySession[key] ?? [];
+    if (existing.length === 0) return [];
+    set(state => {
+      const next = { ...state.draftDocumentsBySession };
+      delete next[key];
+      return { draftDocumentsBySession: next };
+    });
+    return existing.map(doc => ({
+      id: doc.id,
+      filename: doc.filename,
+      fileType: doc.fileType,
+      size: doc.size,
+    }));
   },
 
   createSession: async (
@@ -375,6 +430,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({
       sessions: [],
       currentSession: null,
+      draftDocumentsBySession: {},
       models: [],
       hiddenModels: [],
       modelMetadata: {},
@@ -794,7 +850,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
             activePlugins.map(p => p.name)
           );
 
-          const pluginModels = buildPluginModels(activePlugins);
+          const oauthStatus = activePlugins.some(plugin =>
+            OAUTH_ONLY_PLUGIN_IDS.has(plugin.id)
+          )
+            ? await pluginApi.getPluginStatus().catch(() => null)
+            : null;
+          const pluginModels = buildPluginModels(
+            activePlugins.filter(
+              plugin =>
+                !OAUTH_ONLY_PLUGIN_IDS.has(plugin.id) ||
+                (oauthStatus?.success &&
+                  oauthStatus.data?.some(
+                    status => status.id === plugin.id && status.available
+                  ))
+            )
+          );
           allModels.push(...pluginModels);
           logger.debug('Plugin models added:', pluginModels.length);
         }
@@ -932,9 +1002,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         providerType: currentState.selectedProviderType,
         providerId: currentState.selectedProviderId,
       };
-      const modelExists = Boolean(
-        findChatModelForSelection(allModels, currentSelection)
-      );
+      const modelExists =
+        currentSelectedModel === AUTO_CHAT_MODEL ||
+        Boolean(findChatModelForSelection(allModels, currentSelection));
       const hasExplicitProvider =
         currentState.selectedProviderType === 'ollama' ||
         currentState.selectedProviderType === 'plugin' ||
@@ -958,7 +1028,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           error: unavailableError,
         });
         if (!quiet) {
-          toast.error(unavailableError);
+          toast.error(unavailableError, {
+            id: 'chat-selected-model-unavailable',
+          });
         }
         return;
       }

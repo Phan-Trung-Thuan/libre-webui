@@ -140,6 +140,20 @@ import {
 } from '../utils/pluginDefinitionTrust.js';
 import { encryptionService } from './encryptionService.js';
 import type { StoredPluginDefinition } from '../persistence/extensionTypes.js';
+import providerAccountService, {
+  OAUTH_ONLY_PLUGIN_IDS,
+  ProviderAccountAuthError,
+  ProviderAccountError,
+  ProviderAccountQuotaError,
+  type ExecutionAccountResolution,
+} from './providerAccountService.js';
+import { redactSensitiveError } from '../utils/secretRedaction.js';
+import { streamCliChat } from './cliChatExecutionService.js';
+import {
+  CLI_CHAT_PLUGIN_IDS,
+  DEEPSEEK_OAUTH_PLUGIN_ID,
+  WORKBUDDY_ACCOUNT_PLUGIN_ID,
+} from './oauthProviderAdapters.js';
 
 const logger = createLogger('plugins');
 
@@ -877,6 +891,19 @@ export class PluginService {
     }
   }
 
+  /** Public hook used by PF03 OAuth login & 10-minute auto-sync to update chat model catalogs. */
+  async recordAccountDiscoveredModels(
+    pluginId: string,
+    models: readonly string[],
+    userId?: string
+  ): Promise<void> {
+    const unique = Array.from(
+      new Set(models.map(item => item.trim()).filter(Boolean))
+    );
+    if (unique.length === 0) return;
+    await this.storeDiscoveredModels(pluginId, unique, userId);
+  }
+
   async clearDiscoveredModels(
     pluginId: string,
     userId?: string
@@ -1362,14 +1389,40 @@ export class PluginService {
    * @returns The API key or null if not found
    */
   async getApiKey(plugin: Plugin, userId?: string): Promise<string | null> {
-    if (plugin.id === CODEX_OAUTH_PLUGIN_ID) {
-      // Resolved from the server's Codex CLI sign-in, never user credentials.
-      // A writable same-ID definition must never receive the server user's
-      // OAuth bearer token, even when an administrator approved that file.
-      return this.usesTrustedBundledRouting(plugin) &&
-        matchesBundledPluginTrustAnchor(plugin)
-        ? codexOAuthService.getCachedAccessToken()
-        : null;
+    const accountOwnerId = userId || 'default';
+    if (OAUTH_ONLY_PLUGIN_IDS.has(plugin.id)) {
+      // A writable same-ID definition must never receive managed OAuth tokens,
+      // even when an administrator approved that file.
+      if (
+        !this.usesTrustedBundledRouting(plugin) ||
+        !matchesBundledPluginTrustAnchor(plugin)
+      ) {
+        return null;
+      }
+      const managedCredential =
+        await providerAccountService.resolveCredentialForPlugin(
+          accountOwnerId,
+          plugin
+        );
+      if (managedCredential.hasAccounts) {
+        return managedCredential.secret;
+      }
+      if (plugin.id === CODEX_OAUTH_PLUGIN_ID) {
+        return (await providerAccountService.isCodexCliPermitted(
+          accountOwnerId
+        ))
+          ? codexOAuthService.getCachedAccessToken()
+          : null;
+      }
+      return null;
+    }
+    const managedCredential =
+      await providerAccountService.resolveCredentialForPlugin(
+        accountOwnerId,
+        plugin
+      );
+    if (managedCredential.hasAccounts) {
+      return managedCredential.secret;
     }
     const hasHonoredConnectionOverride =
       (await this.canUseStoredConnectionOverrides(userId)) &&
@@ -1889,11 +1942,37 @@ export class PluginService {
       Date.now()
     );
 
+    if (
+      CLI_CHAT_PLUGIN_IDS.has(plugin.id) ||
+      plugin.id === DEEPSEEK_OAUTH_PLUGIN_ID ||
+      plugin.id === WORKBUDDY_ACCOUNT_PLUGIN_ID
+    ) {
+      return {
+        models: plugin.model_map,
+        outcome: 'unchanged',
+      };
+    }
+
+    let accountResolution: ExecutionAccountResolution | null = null;
+    if (
+      OAUTH_ONLY_PLUGIN_IDS.has(plugin.id) &&
+      plugin.id !== CODEX_OAUTH_PLUGIN_ID
+    ) {
+      accountResolution = await providerAccountService
+        .resolveExecutionAccount(userId || 'default', plugin, undefined, {
+          acquireConcurrency: false,
+        })
+        .catch(() => null);
+    }
+
     const pluginVars = await this.getPluginVariables(plugin, userId);
-    const { endpoint: effectiveEndpoint } = resolvePluginApiConfig(
+    const { endpoint: configEndpoint } = resolvePluginApiConfig(
       plugin,
       pluginVars
     );
+    const effectiveEndpoint = accountResolution?.endpointOverride
+      ? accountResolution.endpointOverride
+      : configEndpoint;
     const modelsEndpoint = resolvePluginModelsEndpoint(
       effectiveEndpoint,
       typeof pluginVars.models_endpoint === 'string'
@@ -1902,7 +1981,8 @@ export class PluginService {
     );
     assertSafePluginEndpoint(modelsEndpoint, 'model discovery endpoint');
 
-    const apiKey = await this.getApiKey(plugin, userId);
+    const apiKey =
+      accountResolution?.secret ?? (await this.getApiKey(plugin, userId));
     if (pluginRequiresApiKey(plugin) && !apiKey) {
       logger.debug(
         '[Plugin] Model discovery for %s has no usable API key; keeping the existing catalog',
@@ -1917,7 +1997,8 @@ export class PluginService {
     const headers = buildPluginModelDiscoveryHeaders(
       plugin,
       apiKey,
-      modelsEndpoint
+      modelsEndpoint,
+      { deviceId: accountResolution?.deviceId ?? null }
     );
 
     try {
@@ -2156,17 +2237,22 @@ export class PluginService {
   }
 
   /**
-   * The codex-oauth plugin rides the server user's ChatGPT sign-in, so it is
-   * administrator-only and hidden entirely when no sign-in exists.
+   * The codex-oauth plugin supports per-user interactive ChatGPT OAuth accounts
+   * as well as optional administrator-only Codex CLI session follow, unless
+   * disabled at runtime (`CODEX_OAUTH_MODELS_ENABLED=false`).
    */
   private async isPluginVisibleToUser(
     plugin: Pick<Plugin, 'id'>,
     userId?: string
   ): Promise<boolean> {
-    if (plugin.id !== CODEX_OAUTH_PLUGIN_ID) return true;
-    if (!codexOAuthService.isAvailable()) return false;
-    if (!userId) return false;
-    return (await userModel.getUserById(userId))?.role === 'admin';
+    if (!OAUTH_ONLY_PLUGIN_IDS.has(plugin.id)) return true;
+    if (
+      plugin.id === CODEX_OAUTH_PLUGIN_ID &&
+      process.env.CODEX_OAUTH_MODELS_ENABLED === 'false'
+    ) {
+      return false;
+    }
+    return Boolean(userId);
   }
 
   // Get a specific plugin by ID
@@ -2221,7 +2307,7 @@ export class PluginService {
     id: string,
     userId?: string
   ): Promise<Plugin | null> {
-    if (id === CODEX_OAUTH_PLUGIN_ID) return null;
+    if (OAUTH_ONLY_PLUGIN_IDS.has(id)) return null;
     return this.loadPlugin(id, userId);
   }
 
@@ -2244,6 +2330,11 @@ export class PluginService {
     }
     if (pluginData.id === CODEX_OAUTH_PLUGIN_ID) {
       throw new Error('The bundled Codex OAuth plugin ID is reserved');
+    }
+    if (OAUTH_ONLY_PLUGIN_IDS.has(pluginData.id)) {
+      throw new Error(
+        `The bundled OAuth plugin ID "${pluginData.id}" is reserved`
+      );
     }
     if (!(await this.canUseStoredConnectionOverrides(approvedByUserId))) {
       throw new Error('Administrator approval is required');
@@ -2354,6 +2445,7 @@ export class PluginService {
       // Clean up stored variables
       await pluginVariablesService.deletePluginVariables(id);
       await pluginCredentialsService.deleteAllPluginCredentials(id);
+      await providerAccountService.deleteAllPluginAccounts(id);
       await this.clearDiscoveredModels(id);
 
       return true;
@@ -2410,6 +2502,23 @@ export class PluginService {
     userId?: string,
     pluginId?: string
   ): Promise<Plugin | null> {
+    const accountOwnerId = userId || 'default';
+    const hasUsableOrManagedCredential = async (
+      candidate: Plugin
+    ): Promise<boolean> => {
+      if (
+        await providerAccountService.hasConfiguredAccount(
+          accountOwnerId,
+          candidate.id
+        )
+      ) {
+        // Defer account status, quota, expiry, and revocation checks to
+        // resolveExecutionAccount() so execution fails closed with PF03 errors.
+        return true;
+      }
+      return (await this.getApiKey(candidate, userId)) !== null;
+    };
+
     if (pluginId) {
       let plugin = await this.getPlugin(pluginId, userId);
       if (!plugin) {
@@ -2438,8 +2547,10 @@ export class PluginService {
       }
 
       await this.resolveOperationEndpoint(plugin, userId);
-      const apiKey = await this.getApiKey(plugin, userId);
-      if (pluginRequiresApiKey(plugin) && !apiKey) {
+      if (
+        pluginRequiresApiKey(plugin) &&
+        !(await hasUsableOrManagedCredential(plugin))
+      ) {
         throw new Error(
           `API key not found for plugin ${pluginId} (save a provider credential in Settings)`
         );
@@ -2457,8 +2568,10 @@ export class PluginService {
         // Local OpenAI-compatible servers can explicitly opt out of auth by
         // leaving both auth fields empty.
         await this.resolveOperationEndpoint(plugin, userId);
-        const apiKey = await this.getApiKey(plugin, userId);
-        if (pluginRequiresApiKey(plugin) && !apiKey) {
+        if (
+          pluginRequiresApiKey(plugin) &&
+          !(await hasUsableOrManagedCredential(plugin))
+        ) {
           continue;
         }
 
@@ -2484,8 +2597,10 @@ export class PluginService {
       for (const plugin of await this.getActivePlugins(userId)) {
         if (plugin.model_map.includes(model)) {
           await this.resolveOperationEndpoint(plugin, userId);
-          const apiKey = await this.getApiKey(plugin, userId);
-          if (pluginRequiresApiKey(plugin) && !apiKey) {
+          if (
+            pluginRequiresApiKey(plugin) &&
+            !(await hasUsableOrManagedCredential(plugin))
+          ) {
             continue;
           }
           return plugin;
@@ -2505,7 +2620,7 @@ export class PluginService {
 
   private async getActivePluginsUnchecked(userId?: string): Promise<Plugin[]> {
     return (await this.getAllPluginsUnchecked(userId)).filter(
-      plugin => plugin.active && plugin.id !== CODEX_OAUTH_PLUGIN_ID
+      plugin => plugin.active && !OAUTH_ONLY_PLUGIN_IDS.has(plugin.id)
     );
   }
 
@@ -2523,10 +2638,26 @@ export class PluginService {
         id: plugin.id,
         active: plugin.active || false,
         available:
-          !pluginRequiresApiKey(plugin) ||
+          (!OAUTH_ONLY_PLUGIN_IDS.has(plugin.id) &&
+            !pluginRequiresApiKey(plugin)) ||
           (await this.getApiKey(plugin, userId)) !== null,
       }))
     );
+  }
+
+  private assertChatExecutionSupported(pluginId: string): void {
+    if (pluginId === DEEPSEEK_OAUTH_PLUGIN_ID) {
+      throw new ProviderAccountError(
+        'DeepSeek (OAuth) manages DeepSeek Platform / Harness sessions and wallet balances. Use the DeepSeek plugin with an API key for Chat.',
+        400
+      );
+    }
+    if (pluginId === WORKBUDDY_ACCOUNT_PLUGIN_ID) {
+      throw new ProviderAccountError(
+        'WorkBuddy (Desktop) manages local WorkBuddy credential snapshots and does not provide a standalone Chat endpoint.',
+        400
+      );
+    }
   }
 
   // Execute a chat request through the active plugin
@@ -2561,11 +2692,23 @@ export class PluginService {
       options,
       userId
     );
-    if (activePlugin.id === CODEX_OAUTH_PLUGIN_ID) {
-      await codexOAuthService.ensureFreshToken(signal);
-      // The codex endpoint only answers as an SSE stream; aggregate it here
-      // so non-streaming callers still get a complete response.
+    const requestedAccountId = options.accountId;
+    this.assertChatExecutionSupported(activePlugin.id);
+    if (
+      activePlugin.id === CODEX_OAUTH_PLUGIN_ID ||
+      CLI_CHAT_PLUGIN_IDS.has(activePlugin.id)
+    ) {
+      // Codex responses and CLI-delegated providers emit SSE/NDJSON chunks;
+      // aggregate them so non-streaming callers receive a complete response.
       let aggregated = '';
+      let aggregatedReasoning = '';
+      let aggregatedUsage:
+        | {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            total_tokens?: number;
+          }
+        | undefined;
       for await (const chunk of this.executePluginStreamRequest(
         model,
         messages,
@@ -2576,57 +2719,120 @@ export class PluginService {
       )) {
         if (chunk.type === 'content' && chunk.content) {
           aggregated += chunk.content;
+        } else if (chunk.type === 'reasoning' && chunk.content) {
+          aggregatedReasoning += chunk.content;
+        } else if (chunk.type === 'usage' && chunk.usage) {
+          const promptTokens =
+            chunk.usage.promptTokens ?? aggregatedUsage?.prompt_tokens;
+          const completionTokens =
+            chunk.usage.completionTokens ?? aggregatedUsage?.completion_tokens;
+          const totalTokens =
+            chunk.usage.totalTokens ??
+            (promptTokens !== undefined || completionTokens !== undefined
+              ? (promptTokens ?? 0) + (completionTokens ?? 0)
+              : aggregatedUsage?.total_tokens);
+          aggregatedUsage = {
+            ...(promptTokens !== undefined
+              ? { prompt_tokens: promptTokens }
+              : {}),
+            ...(completionTokens !== undefined
+              ? { completion_tokens: completionTokens }
+              : {}),
+            ...(totalTokens !== undefined ? { total_tokens: totalTokens } : {}),
+          };
         }
       }
       return {
-        choices: [{ message: { role: 'assistant', content: aggregated } }],
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: aggregated,
+              ...(aggregatedReasoning
+                ? { reasoning_content: aggregatedReasoning }
+                : {}),
+            },
+          },
+        ],
+        ...(aggregatedUsage ? { usage: aggregatedUsage } : {}),
       } as PluginResponse;
     }
 
-    const pluginVars = await this.getPluginVariables(activePlugin, userId);
-    const { apiMode, endpoint: effectiveEndpoint } = resolvePluginApiConfig(
-      activePlugin,
-      pluginVars
-    );
-    const processedEndpoint = applyModelEndpointTemplate(
-      effectiveEndpoint,
-      model
-    );
-    assertSafePluginEndpoint(processedEndpoint, 'endpoint URL constructed');
-    const apiKey = await this.getApiKey(activePlugin, userId);
-    if (pluginRequiresApiKey(activePlugin) && !apiKey) {
-      throw new Error(
-        `API key not found for plugin ${activePlugin.id} (save a provider credential in Settings)`
+    const accountOwnerId = userId || 'default';
+    const accountResolution: ExecutionAccountResolution | null =
+      await providerAccountService.resolveExecutionAccount(
+        accountOwnerId,
+        activePlugin,
+        requestedAccountId,
+        {
+          model,
+          think: options.think,
+          acquireConcurrency: true,
+          signal,
+        }
       );
-    }
-    const providerStateScope =
-      apiMode === 'responses'
-        ? createOpenAIResponsesStateScope(
-            activePlugin.id,
-            model,
-            processedEndpoint,
-            createPluginCredentialFingerprint(apiKey)
-          )
-        : undefined;
-    const headers = buildPluginAuthHeaders(
-      activePlugin,
-      apiKey,
-      processedEndpoint
-    );
-    const { payload, headers: payloadHeaders } = buildPluginChatPayload(
-      activePlugin,
-      model,
-      messages,
-      options,
-      pluginVars,
-      false,
-      apiMode,
-      providerStateScope
-    );
-    Object.assign(headers, payloadHeaders);
+    const resolvedAccountId = accountResolution?.account.id;
+    const resolvedPoolId = accountResolution?.quotaPool?.id ?? null;
 
+    let apiKey: string | null = null;
     const startedAt = Date.now();
+    let processedEndpoint = '';
     try {
+      const pluginVars = await this.getPluginVariables(activePlugin, userId);
+      const { apiMode, endpoint: configEndpoint } = resolvePluginApiConfig(
+        activePlugin,
+        pluginVars
+      );
+      const effectiveEndpoint = accountResolution?.endpointOverride
+        ? accountResolution.endpointOverride
+        : configEndpoint;
+      processedEndpoint = applyModelEndpointTemplate(effectiveEndpoint, model);
+      assertSafePluginEndpoint(processedEndpoint, 'endpoint URL constructed');
+      apiKey = accountResolution
+        ? accountResolution.secret
+        : await this.getApiKey(activePlugin, userId);
+      if (pluginRequiresApiKey(activePlugin) && !apiKey) {
+        if (accountResolution) {
+          throw new ProviderAccountAuthError(
+            `API key not found for provider account "${accountResolution.account.displayName}"`,
+            401
+          );
+        }
+        throw new Error(
+          `API key not found for plugin ${activePlugin.id} (save a provider credential in Settings)`
+        );
+      }
+      const providerStateScope =
+        apiMode === 'responses'
+          ? createOpenAIResponsesStateScope(
+              activePlugin.id,
+              model,
+              processedEndpoint,
+              createPluginCredentialFingerprint(apiKey)
+            )
+          : undefined;
+      const headers = buildPluginAuthHeaders(
+        activePlugin,
+        apiKey,
+        processedEndpoint,
+        {
+          chatgptAccountId: accountResolution?.externalAccountId ?? null,
+          useCliFallback: !accountResolution,
+          deviceId: accountResolution?.deviceId ?? null,
+        }
+      );
+      const { payload, headers: payloadHeaders } = buildPluginChatPayload(
+        activePlugin,
+        model,
+        messages,
+        options,
+        pluginVars,
+        false,
+        apiMode,
+        providerStateScope
+      );
+      Object.assign(headers, payloadHeaders);
+
       const response = await requestPluginChat(
         activePlugin,
         processedEndpoint,
@@ -2655,6 +2861,7 @@ export class PluginService {
         pluginName: activePlugin.name,
         capability: 'chat',
         model,
+        ...(resolvedAccountId ? { accountId: resolvedAccountId } : {}),
         status: 'success',
         durationMs: Date.now() - startedAt,
         tokens: normalized.usage
@@ -2665,6 +2872,19 @@ export class PluginService {
             }
           : undefined,
       });
+      if (resolvedAccountId && userId) {
+        await providerAccountService
+          .recordRunQuotaObservation({
+            userId,
+            accountId: resolvedAccountId,
+            poolId: resolvedPoolId,
+            headers: response.headers,
+            httpStatus: response.status,
+            status: 'success',
+            totalTokens: normalized.usage?.total_tokens,
+          })
+          .catch(() => {});
+      }
       return normalized;
     } catch (error: unknown) {
       const cancelled = isChatGenerationCancelled(error, signal);
@@ -2674,14 +2894,46 @@ export class PluginService {
         pluginName: activePlugin.name,
         capability: 'chat',
         model,
+        ...(resolvedAccountId ? { accountId: resolvedAccountId } : {}),
         status: cancelled ? 'cancelled' : 'error',
         durationMs: Date.now() - startedAt,
       });
+      if (resolvedAccountId && userId && !cancelled) {
+        const httpResponse =
+          error && typeof error === 'object' && 'response' in error
+            ? (
+                error as {
+                  response?: {
+                    status?: number;
+                    headers?: Record<string, string | string[] | undefined>;
+                  };
+                }
+              ).response
+            : undefined;
+        await providerAccountService
+          .recordRunQuotaObservation({
+            userId,
+            accountId: resolvedAccountId,
+            poolId: resolvedPoolId,
+            headers: httpResponse?.headers,
+            httpStatus: httpResponse?.status,
+            status: 'error',
+            errorMessage:
+              error instanceof Error ? error.message : 'Unknown error',
+          })
+          .catch(() => {});
+      }
       if (!cancelled) {
-        logger.error(`Plugin request failed for ${activePlugin.id}:`, error);
+        const safeErr =
+          error instanceof Error
+            ? redactSensitiveError(error.message, [apiKey])
+            : 'Unknown error';
+        logger.error(
+          `Plugin request failed for ${activePlugin.id}: ${safeErr}`
+        );
       }
 
-      if (cancelled) {
+      if (cancelled || error instanceof ProviderAccountError) {
         throw error;
       }
 
@@ -2700,17 +2952,50 @@ export class PluginService {
           typeof providerError === 'string'
             ? providerError
             : providerError?.message;
-        throw new Error(
-          `Plugin API error: ${httpError.response.status} - ${detail || httpError.response.statusText}`
+        const safeDetail = redactSensitiveError(
+          detail || httpError.response.statusText || '',
+          [apiKey]
         );
+        const errMessage = `Plugin API error: ${httpError.response.status} - ${safeDetail}`;
+        if (httpError.response.status === 429) {
+          throw new ProviderAccountQuotaError(
+            errMessage,
+            429,
+            resolvedAccountId
+              ? {
+                  accountId: resolvedAccountId,
+                  poolId: resolvedPoolId ?? undefined,
+                }
+              : undefined
+          );
+        }
+        if (
+          httpError.response.status === 401 ||
+          httpError.response.status === 403
+        ) {
+          throw new ProviderAccountAuthError(
+            errMessage,
+            httpError.response.status
+          );
+        }
+        throw new Error(errMessage);
       } else if (error && typeof error === 'object' && 'request' in error) {
         throw new Error(
-          `Plugin connection error: Unable to reach ${processedEndpoint}`
+          `Plugin connection error: Unable to reach ${redactSensitiveError(processedEndpoint, [apiKey])}`
         );
       } else {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage = redactSensitiveError(
+          error instanceof Error ? error.message : 'Unknown error',
+          [apiKey]
+        );
         throw new Error(`Plugin error: ${errorMessage}`);
+      }
+    } finally {
+      if (accountResolution?.concurrencyAcquired) {
+        await providerAccountService.releaseConcurrencySlot(
+          resolvedPoolId,
+          accountOwnerId
+        );
       }
     }
   }
@@ -2750,66 +3035,38 @@ export class PluginService {
       options,
       userId
     );
-    if (activePlugin.id === CODEX_OAUTH_PLUGIN_ID) {
-      await codexOAuthService.ensureFreshToken(signal);
-    }
-
-    const pluginVars = await this.getPluginVariables(activePlugin, userId);
-    const { apiMode, endpoint: effectiveEndpoint } = resolvePluginApiConfig(
-      activePlugin,
-      pluginVars
-    );
-    const chatProtocol = pluginChatProtocol(activePlugin, model);
-    const templatedEndpoint = applyModelEndpointTemplate(
-      effectiveEndpoint,
-      model
-    );
-    // Gemini streams from its own method; generateContent answers in one piece.
-    const processedEndpoint =
-      chatProtocol === 'gemini'
-        ? geminiStreamingEndpoint(templatedEndpoint)
-        : templatedEndpoint;
-    assertSafePluginEndpoint(processedEndpoint);
-    const apiKey = await this.getApiKey(activePlugin, userId);
-    if (pluginRequiresApiKey(activePlugin) && !apiKey) {
-      throw new Error(
-        `API key not found for plugin ${activePlugin.id} (save a provider credential in Settings)`
+    const requestedAccountId = options.accountId;
+    const accountOwnerId = userId || 'default';
+    const accountResolution: ExecutionAccountResolution | null =
+      await providerAccountService.resolveExecutionAccount(
+        accountOwnerId,
+        activePlugin,
+        requestedAccountId,
+        {
+          model,
+          think: options.think,
+          acquireConcurrency: true,
+          signal,
+        }
       );
-    }
-    const providerStateScope =
-      apiMode === 'responses'
-        ? createOpenAIResponsesStateScope(
-            activePlugin.id,
-            model,
-            processedEndpoint,
-            createPluginCredentialFingerprint(apiKey)
-          )
-        : undefined;
-    const headers = buildPluginAuthHeaders(
-      activePlugin,
-      apiKey,
-      processedEndpoint
-    );
-    const pluginRequest = buildPluginChatPayload(
-      activePlugin,
-      model,
-      messages,
-      options,
-      pluginVars,
-      true,
-      apiMode,
-      providerStateScope
-    );
-    const payload = pluginRequest.payload;
-    Object.assign(headers, pluginRequest.headers);
-    if (chatProtocol === 'openai' && apiMode !== 'responses') {
-      // Completion streams otherwise omit usage on OpenAI-compatible servers.
-      payload.stream_options = { include_usage: true };
+    const resolvedAccountId = accountResolution?.account.id;
+    const resolvedPoolId = accountResolution?.quotaPool?.id ?? null;
+
+    if (activePlugin.id === CODEX_OAUTH_PLUGIN_ID && !accountResolution) {
+      if (await providerAccountService.isCodexCliPermitted(accountOwnerId)) {
+        await codexOAuthService.ensureFreshToken(signal);
+      }
     }
 
     const startedAt = Date.now();
     let status: PluginUsageStatus = 'cancelled';
     let tokenUsage: ProviderTokenUsage | undefined;
+    let apiKey: string | null = null;
+    let responseStatus: number | undefined;
+    let responseHeaders:
+      Record<string, string | string[] | undefined> | undefined;
+    let observedErrorMessage: string | undefined;
+
     const captureUsage = (chunk: PluginStreamChunk): void => {
       if (chunk.type !== 'usage' || !chunk.usage) return;
       const { promptTokens, completionTokens, totalTokens } = chunk.usage;
@@ -2828,16 +3085,104 @@ export class PluginService {
         totalTokens: totalTokens ?? prompt + completion,
       };
     };
-    const forward = async function* (
-      chunks: AsyncIterable<PluginStreamChunk>
-    ): AsyncGenerator<PluginStreamChunk, void, unknown> {
-      for await (const chunk of chunks) {
-        captureUsage(chunk);
-        yield chunk;
-      }
-    };
 
     try {
+      this.assertChatExecutionSupported(activePlugin.id);
+      if (CLI_CHAT_PLUGIN_IDS.has(activePlugin.id)) {
+        for await (const chunk of streamCliChat({
+          pluginId: activePlugin.id,
+          model,
+          messages,
+          options,
+          userId: accountOwnerId,
+          accountResolution,
+          signal,
+        })) {
+          captureUsage(chunk);
+          yield chunk;
+        }
+        status = 'success';
+        return;
+      }
+
+      const pluginVars = await this.getPluginVariables(activePlugin, userId);
+      const { apiMode, endpoint: configEndpoint } = resolvePluginApiConfig(
+        activePlugin,
+        pluginVars
+      );
+      const effectiveEndpoint = accountResolution?.endpointOverride
+        ? accountResolution.endpointOverride
+        : configEndpoint;
+      const chatProtocol = pluginChatProtocol(activePlugin, model);
+      const templatedEndpoint = applyModelEndpointTemplate(
+        effectiveEndpoint,
+        model
+      );
+      // Gemini streams from its own method; generateContent answers in one piece.
+      const processedEndpoint =
+        chatProtocol === 'gemini'
+          ? geminiStreamingEndpoint(templatedEndpoint)
+          : templatedEndpoint;
+      assertSafePluginEndpoint(processedEndpoint);
+      apiKey = accountResolution
+        ? accountResolution.secret
+        : await this.getApiKey(activePlugin, userId);
+      if (pluginRequiresApiKey(activePlugin) && !apiKey) {
+        if (accountResolution) {
+          throw new ProviderAccountAuthError(
+            `API key not found for provider account "${accountResolution.account.displayName}"`,
+            401
+          );
+        }
+        throw new Error(
+          `API key not found for plugin ${activePlugin.id} (save a provider credential in Settings)`
+        );
+      }
+      const providerStateScope =
+        apiMode === 'responses'
+          ? createOpenAIResponsesStateScope(
+              activePlugin.id,
+              model,
+              processedEndpoint,
+              createPluginCredentialFingerprint(apiKey)
+            )
+          : undefined;
+      const headers = buildPluginAuthHeaders(
+        activePlugin,
+        apiKey,
+        processedEndpoint,
+        {
+          chatgptAccountId: accountResolution?.externalAccountId ?? null,
+          useCliFallback: !accountResolution,
+          deviceId: accountResolution?.deviceId ?? null,
+        }
+      );
+      const pluginRequest = buildPluginChatPayload(
+        activePlugin,
+        model,
+        messages,
+        options,
+        pluginVars,
+        true,
+        apiMode,
+        providerStateScope
+      );
+      const payload = pluginRequest.payload;
+      Object.assign(headers, pluginRequest.headers);
+      if (chatProtocol === 'openai' && apiMode !== 'responses') {
+        // Completion streams otherwise omit usage on OpenAI-compatible servers.
+        payload.stream_options = { include_usage: true };
+      }
+
+      const forward = async function* (
+        chunks: AsyncIterable<PluginStreamChunk>
+      ): AsyncGenerator<PluginStreamChunk, void, unknown> {
+        for await (const chunk of chunks) {
+          captureUsage(chunk);
+          yield chunk;
+        }
+      };
+
       const response = await fetchPluginChat(
         activePlugin,
         processedEndpoint,
@@ -2850,6 +3195,40 @@ export class PluginService {
           signal,
         }
       );
+      responseStatus = response.status;
+      if (response.headers && typeof response.headers.forEach === 'function') {
+        const captured: Record<string, string> = {};
+        response.headers.forEach((value, key) => {
+          captured[key.toLowerCase()] = value;
+        });
+        responseHeaders = captured;
+      }
+
+      if (
+        !response.ok &&
+        (response.status === 429 ||
+          response.status === 401 ||
+          response.status === 403)
+      ) {
+        const errorText = await response.text();
+        const scrubbed = redactSensitiveError(errorText.slice(0, 200), [
+          apiKey,
+        ]);
+        const errMessage = `Plugin API error: ${response.status} - ${scrubbed}`;
+        if (response.status === 429) {
+          throw new ProviderAccountQuotaError(
+            errMessage,
+            429,
+            resolvedAccountId
+              ? {
+                  accountId: resolvedAccountId,
+                  poolId: resolvedPoolId ?? undefined,
+                }
+              : undefined
+          );
+        }
+        throw new ProviderAccountAuthError(errMessage, response.status);
+      }
 
       if (chatProtocol === 'anthropic') {
         yield* forward(streamAnthropicResponse(response));
@@ -2864,7 +3243,7 @@ export class PluginService {
           if (!response.ok) {
             const errorText = await response.text();
             throw new Error(
-              `Plugin API error: ${response.status} - ${errorText.slice(0, 200)}`
+              `Plugin API error: ${response.status} - ${redactSensitiveError(errorText.slice(0, 200), [apiKey])}`
             );
           }
           const normalized = convertProviderResponse(
@@ -2950,18 +3329,71 @@ export class PluginService {
       status = 'success';
     } catch (error) {
       status = isChatGenerationCancelled(error, signal) ? 'cancelled' : 'error';
+      if (error instanceof ProviderAccountQuotaError) {
+        responseStatus = error.statusCode || 429;
+      }
+      if (error instanceof Error) {
+        const sanitized = redactSensitiveError(error.message, [apiKey]);
+        observedErrorMessage = sanitized;
+        if (
+          !(error instanceof ProviderAccountQuotaError) &&
+          (responseStatus === 429 ||
+            /\b(?:rate[-_ ]limit|usage_limit_reached|quota_exceeded|insufficient_quota)\b/i.test(
+              sanitized
+            ))
+        ) {
+          responseStatus = 429;
+          throw new ProviderAccountQuotaError(
+            sanitized,
+            429,
+            resolvedAccountId
+              ? {
+                  accountId: resolvedAccountId,
+                  poolId: resolvedPoolId ?? undefined,
+                }
+              : undefined
+          );
+        }
+        if (
+          sanitized !== error.message &&
+          !(error instanceof ProviderAccountError)
+        ) {
+          throw new Error(sanitized);
+        }
+      }
       throw error;
     } finally {
+      if (accountResolution?.concurrencyAcquired) {
+        await providerAccountService.releaseConcurrencySlot(
+          resolvedPoolId,
+          accountOwnerId
+        );
+      }
       pluginUsageService.record({
         userId,
         pluginId: activePlugin.id,
         pluginName: activePlugin.name,
         capability: 'chat',
         model,
+        ...(resolvedAccountId ? { accountId: resolvedAccountId } : {}),
         status,
         durationMs: Date.now() - startedAt,
         tokens: tokenUsage,
       });
+      if (resolvedAccountId && userId) {
+        await providerAccountService
+          .recordRunQuotaObservation({
+            userId,
+            accountId: resolvedAccountId,
+            poolId: resolvedPoolId,
+            headers: responseHeaders,
+            httpStatus: responseStatus,
+            status,
+            totalTokens: tokenUsage?.totalTokens,
+            errorMessage: observedErrorMessage,
+          })
+          .catch(() => {});
+      }
     }
   }
 
