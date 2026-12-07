@@ -67,6 +67,14 @@ test('login and signup default to dark mode', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Welcome Back' })
   ).toBeVisible();
+  await expect(page.getByLabel('Username', { exact: true })).toHaveAttribute(
+    'autocomplete',
+    'username'
+  );
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+    'autocomplete',
+    'current-password'
+  );
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   // The toggle cycles dark -> pure black -> celestial -> light -> dark.
   await expect(

@@ -415,7 +415,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             </a>
           </div>
         )}
-        <form onSubmit={handleMfaSubmit} className='space-y-5'>
+        <form
+          data-login-autofill
+          onSubmit={handleMfaSubmit}
+          className='space-y-5'
+        >
           <div>
             <label
               htmlFor='mfa-code'
@@ -494,7 +498,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className='space-y-5'>
+      <form data-login-autofill onSubmit={handleSubmit} className='space-y-5'>
         {approvalPending && (
           <div
             data-testid='login-approval-pending'

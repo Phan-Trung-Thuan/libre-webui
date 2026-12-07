@@ -33,6 +33,43 @@ const queryClient = new QueryClient({
 });
 
 const renderApp = () => {
+  // Watch the body so lazy routes and dialogs rendered in portals follow the
+  // same autofill policy as inputs rendered directly in the app root.
+  const textFields =
+    'input:not([type]), input:is([type=text], [type=search], [type=email], [type=url], [type=tel], [type=number], [type=password]), textarea, form';
+  const setAutocomplete = (element: Element) => {
+    if (
+      !element.matches(textFields) ||
+      element.closest('[data-login-autofill]')
+    )
+      return;
+
+    // Password managers may ignore "off" on password fields and fill a saved login.
+    const value = element.matches('input[type=password]')
+      ? 'new-password'
+      : 'off';
+    if (element.getAttribute('autocomplete') !== value) {
+      element.setAttribute('autocomplete', value);
+    }
+  };
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'attributes' && record.target instanceof Element) {
+        setAutocomplete(record.target);
+      }
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        setAutocomplete(node);
+        node.querySelectorAll(textFields).forEach(setAutocomplete);
+      }
+    }
+  }).observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['type', 'autocomplete'],
+  });
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
