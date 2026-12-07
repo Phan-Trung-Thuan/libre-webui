@@ -9,6 +9,8 @@ import { API_BASE_URL } from '@/utils/config';
 export interface QueuedChatGeneration {
   jobId: string;
   assistantMessageId: string;
+  title?: string;
+  updatedAt?: number;
 }
 
 export interface DurableGenerationReservation {
@@ -160,6 +162,12 @@ export const enqueueDurableChatGeneration = async (input: {
   sessionId: string;
   message: string;
   images?: string[];
+  attachments?: Array<{
+    id: string;
+    filename: string;
+    fileType: string;
+    size?: number;
+  }>;
   userMessageId: string;
   assistantMessageId: string;
   options: Record<string, unknown>;
@@ -189,6 +197,9 @@ export const enqueueDurableChatGeneration = async (input: {
       body: JSON.stringify({
         message: input.message,
         images: input.images,
+        ...(input.attachments?.length
+          ? { attachments: input.attachments }
+          : {}),
         userMessageId: input.userMessageId,
         assistantMessageId: input.assistantMessageId,
         options: input.options,

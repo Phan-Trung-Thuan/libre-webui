@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { inflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 /**
  * Minimal read-only ZIP archive parser for OOXML document extraction.
@@ -104,6 +104,16 @@ export class ZipArchive {
       );
     }
     return inflated;
+  }
+
+  /** Clones every uncompressed archive entry into a mutable map. */
+  readAllEntries(): Map<string, Buffer> {
+    const result = new Map<string, Buffer>();
+    for (const entryPath of this.entryMap.keys()) {
+      const data = this.read(entryPath);
+      if (data) result.set(entryPath, data);
+    }
+    return result;
   }
 
   private inflate(entry: ZipEntryRecord, compressed: Buffer): Buffer {
@@ -226,4 +236,95 @@ export const readZipArchive = (
     });
   }
   return new ZipArchive(buffer, entries, limits);
+};
+
+const FLAG_UTF8 = 0x0800;
+
+/**
+ * Serializes entries into a standard uncompressed/deflated ZIP archive using
+ * Node 22 built-in zlib without third-party dependencies.
+ */
+export const writeZipArchive = (
+  entries:
+    ReadonlyMap<string, Buffer> | ReadonlyArray<{ path: string; data: Buffer }>
+): Buffer => {
+  const normalized: Array<{ path: string; data: Buffer }> = [];
+  if (typeof (entries as ReadonlyMap<string, Buffer>).get === 'function') {
+    for (const [entryPath, data] of (
+      entries as ReadonlyMap<string, Buffer>
+    ).entries()) {
+      normalized.push({ path: entryPath, data });
+    }
+  } else {
+    for (const item of entries as ReadonlyArray<{
+      path: string;
+      data: Buffer;
+    }>) {
+      normalized.push(item);
+    }
+  }
+
+  const localChunks: Buffer[] = [];
+  const centralChunks: Buffer[] = [];
+  let offset = 0;
+
+  for (const item of normalized) {
+    const nameBytes = Buffer.from(item.path, 'utf8');
+    const uncompressed = item.data;
+    const checksum = crc32(uncompressed) >>> 0;
+    const deflated = deflateRawSync(uncompressed);
+    const useDeflate = deflated.length < uncompressed.length;
+    const method = useDeflate ? METHOD_DEFLATED : METHOD_STORED;
+    const payload = useDeflate ? deflated : uncompressed;
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(LOCAL_HEADER_SIGNATURE, 0);
+    localHeader.writeUInt16LE(20, 4); // version needed to extract (2.0)
+    localHeader.writeUInt16LE(FLAG_UTF8, 6);
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(0, 10); // mod time
+    localHeader.writeUInt16LE(0x5421, 12); // mod date
+    localHeader.writeUInt32LE(checksum, 14);
+    localHeader.writeUInt32LE(payload.length, 18);
+    localHeader.writeUInt32LE(uncompressed.length, 22);
+    localHeader.writeUInt16LE(nameBytes.length, 26);
+    localHeader.writeUInt16LE(0, 28); // extra len
+
+    localChunks.push(localHeader, nameBytes, payload);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(CENTRAL_DIRECTORY_SIGNATURE, 0);
+    centralHeader.writeUInt16LE(20, 4); // version made by
+    centralHeader.writeUInt16LE(20, 6); // version needed
+    centralHeader.writeUInt16LE(FLAG_UTF8, 8);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt16LE(0, 12);
+    centralHeader.writeUInt16LE(0x5421, 14);
+    centralHeader.writeUInt32LE(checksum, 16);
+    centralHeader.writeUInt32LE(payload.length, 20);
+    centralHeader.writeUInt32LE(uncompressed.length, 24);
+    centralHeader.writeUInt16LE(nameBytes.length, 28);
+    centralHeader.writeUInt16LE(0, 30); // extra len
+    centralHeader.writeUInt16LE(0, 32); // comment len
+    centralHeader.writeUInt16LE(0, 34); // disk start
+    centralHeader.writeUInt16LE(0, 36); // internal attrs
+    centralHeader.writeUInt32LE(0, 38); // external attrs
+    centralHeader.writeUInt32LE(offset, 42);
+
+    centralChunks.push(centralHeader, nameBytes);
+    offset += localHeader.length + nameBytes.length + payload.length;
+  }
+
+  const centralBuffer = Buffer.concat(centralChunks);
+  const eocd = Buffer.alloc(EOCD_MIN_BYTES);
+  eocd.writeUInt32LE(EOCD_SIGNATURE, 0);
+  eocd.writeUInt16LE(0, 4); // disk number
+  eocd.writeUInt16LE(0, 6); // start disk
+  eocd.writeUInt16LE(normalized.length, 8);
+  eocd.writeUInt16LE(normalized.length, 10);
+  eocd.writeUInt32LE(centralBuffer.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20); // comment length
+
+  return Buffer.concat([...localChunks, centralBuffer, eocd]);
 };

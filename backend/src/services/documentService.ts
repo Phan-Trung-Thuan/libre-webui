@@ -559,7 +559,8 @@ export class DocumentService {
     mimeType: string,
     userId: string,
     sessionId?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    generationDocumentId?: string
   ): Promise<{ document: Document; jobId: string; deduplicated?: boolean }> {
     const resolvedType = resolveDocumentFileType(fileName, mimeType);
     if (!resolvedType) {
@@ -567,11 +568,13 @@ export class DocumentService {
     }
     if (signal?.aborted) throw signal.reason;
     const contentSha256 = documentContentSha256(fileBuffer);
-    const duplicate = await this.findDuplicateDocument(
-      userId,
-      sessionId,
-      contentSha256
-    );
+    const platform = getPlatformStorageRuntime();
+    const duplicate = generationDocumentId
+      ? await platform.domains.documents.findByOwner(
+          generationDocumentId,
+          userId
+        )
+      : await this.findDuplicateDocument(userId, sessionId, contentSha256);
     if (duplicate) {
       const existingJob = await getDurableJobRuntime().service.getByIdempotency(
         userId,
@@ -586,7 +589,7 @@ export class DocumentService {
         };
       }
     }
-    const documentId = randomUUID();
+    const documentId = generationDocumentId ?? randomUUID();
     const now = Date.now();
     const document: Document = {
       id: documentId,
@@ -599,7 +602,6 @@ export class DocumentService {
       createdAt: now,
       metadata: { processingStatus: 'queued', contentSha256 },
     };
-    const platform = getPlatformStorageRuntime();
     const sourceBlob = await platform.blobStore.put({
       ownerUserId: userId,
       purpose: DOCUMENT_BLOB_PURPOSE,
