@@ -30,8 +30,6 @@ export interface ModelGroup {
   total: number;
   /** Matching models left out of a combined-view preview. */
   hidden: number;
-  /** False when a single source is shown and its chip already names it. */
-  showHeader: boolean;
 }
 
 export interface LibraryModel {

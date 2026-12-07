@@ -41,16 +41,27 @@ import {
   type OllamaRuntimeSettings,
 } from '../services/ollamaSettingsService.js';
 import {
+  getAutomaticModelHideEnabled,
+  getAutomaticModelHides,
   getHiddenModels,
   getModelMetadata,
   getModelOrder,
   getStarredModels,
   setHiddenModels,
+  setAutomaticModelHideEnabled,
   setModelMetadata,
   setModelOrder,
   setStarredModels,
   type ModelMetadata,
 } from '../services/modelVisibilityService.js';
+import {
+  bundledKnowledge,
+  readResearchedKnowledge,
+} from '../services/modelKnowledge.js';
+import {
+  getKnowledgeResearchStatus,
+  setKnowledgeResearchOwner,
+} from '../services/modelKnowledgeResearchService.js';
 import { userModel } from '../models/userModel.js';
 import {
   abortChatGenerationOnResponseClose,
@@ -275,26 +286,61 @@ router.put(
 router.get(
   '/models/visibility',
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const [hidden, order, starred, metadata] = await Promise.all([
+    const [
+      hidden,
+      order,
+      starred,
+      metadata,
+      knowledgeAutoHide,
+      automaticHidden,
+    ] = await Promise.all([
       getHiddenModels(),
       getModelOrder(),
       getStarredModels(),
       getModelMetadata(),
+      getAutomaticModelHideEnabled(),
+      getAutomaticModelHides(),
     ]);
-    res.json({ success: true, data: { hidden, order, starred, metadata } });
+    const userId = req.user?.userId || 'default';
+    const [researched, knowledgeResearchStatus] = await Promise.all([
+      readResearchedKnowledge(userId).catch(() => ({})),
+      getKnowledgeResearchStatus().catch(() => null),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        hidden,
+        order,
+        starred,
+        metadata,
+        knowledgeResearchStatus,
+        knowledgeAutoHide,
+        automaticHidden,
+        knowledgeProfiles: { ...researched, ...bundledKnowledge },
+      },
+    });
   }
 );
 
 router.put(
   '/models/visibility',
   requireAdmin,
-  async (req: Request, res: Response): Promise<void> => {
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       // Every field is optional: the catalog saves whichever parts changed.
       const body = (req.body ?? {}) as Record<string, unknown>;
+      const userId = req.user?.userId || 'default';
+      if (body.knowledgeAutoHide !== undefined) {
+        if (body.knowledgeAutoHide === true)
+          await setKnowledgeResearchOwner(userId);
+        await setAutomaticModelHideEnabled(body.knowledgeAutoHide);
+      }
       const hidden =
         body.hidden !== undefined
-          ? await setHiddenModels(body.hidden as string[])
+          ? await setHiddenModels(
+              body.hidden as string[],
+              body.restoreAutomatic
+            )
           : await getHiddenModels();
       const order =
         body.order !== undefined
@@ -310,7 +356,18 @@ router.put(
               body.metadata as Record<string, ModelMetadata>
             )
           : await getModelMetadata();
-      res.json({ success: true, data: { hidden, order, starred, metadata } });
+      res.json({
+        success: true,
+        data: {
+          hidden,
+          order,
+          starred,
+          metadata,
+          knowledgeResearchStatus: await getKnowledgeResearchStatus(),
+          knowledgeAutoHide: await getAutomaticModelHideEnabled(),
+          automaticHidden: await getAutomaticModelHides(),
+        },
+      });
     } catch (error: unknown) {
       res.status(400).json({
         success: false,

@@ -208,6 +208,7 @@ test('the Strands model selector works before a session exists and on an open se
   await page.goto('/strands');
   const select = page.getByTestId('strands-model-select');
   await expect(select).toBeEnabled();
+  await expect(select).toHaveValue('libre:auto');
   await select.selectOption('ollama:fixture-coder');
 
   await page.getByTestId('strands-input').fill('Hello');

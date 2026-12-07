@@ -27,6 +27,7 @@ import toast from 'react-hot-toast';
 import { isDemoMode } from '@/utils/demoMode';
 import { createLogger } from '@/utils/logger';
 import {
+  AUTO_CHAT_MODEL,
   chatModelSelectionFromModel,
   findChatModelForSelection,
 } from '@/utils/chatModelSelection';
@@ -164,17 +165,7 @@ export const useInitializeApp = () => {
           );
         }
       } else {
-        // No model selected, use first non-embedding model
-        const fallbackSelection = chatModelSelectionFromModel(fallback);
-        logger.debug(
-          'No model selected, using first available:',
-          fallbackSelection.model
-        );
-        setSelectedModel(
-          fallbackSelection.model,
-          fallbackSelection.providerType,
-          fallbackSelection.providerId
-        );
+        void setSelectedModel(AUTO_CHAT_MODEL, 'ollama');
       }
     }
   }, [models, setSelectedModel]);

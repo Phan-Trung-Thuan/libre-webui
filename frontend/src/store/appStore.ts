@@ -18,7 +18,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { UserPreferences, Theme, Artifact } from '@/types';
+import type { DocumentPreviewTarget } from '@/types/documentReview';
 import { isDemoMode, getDemoConfig } from '@/utils/demoMode';
+import { AUTO_CHAT_MODEL } from '@/utils/chatModelSelection';
 import {
   applyThemeToDocument,
   cacheInstanceTheme,
@@ -74,6 +76,21 @@ interface AppState {
   closeArtifactPanel: () => void;
   setArtifactPanelWidth: (width: number) => void;
   setArtifactPanelResizing: (resizing: boolean) => void;
+
+  // Document Preview & Comment-to-Edit Panel (PF01/PF02)
+  documentPreviewOpen: boolean;
+  documentPreviewTarget: DocumentPreviewTarget | null;
+  documentPreviewDraft: string | null;
+  documentPreviewFullscreen: boolean;
+  documentPreviewWidth: number;
+  documentPreviewResizing: boolean;
+  openDocumentPreview: (target: DocumentPreviewTarget, draft?: string) => void;
+  updateDocumentPreviewDraft: (fileId: string, draft: string) => void;
+  closeDocumentPreview: () => void;
+  toggleDocumentPreviewFullscreen: () => void;
+  setDocumentPreviewFullscreen: (fullscreen: boolean) => void;
+  setDocumentPreviewWidth: (width: number) => void;
+  setDocumentPreviewResizing: (resizing: boolean) => void;
 
   // User preferences
   preferences: UserPreferences;
@@ -322,21 +339,64 @@ export const useAppStore = create<AppState>()(
       artifactPanelWidth: 600,
       artifactPanelResizing: false,
       openArtifactPanel: artifact =>
-        set({ artifactPanelOpen: true, artifactPanelArtifact: artifact }),
+        set({
+          artifactPanelOpen: true,
+          artifactPanelArtifact: artifact,
+          documentPreviewOpen: false,
+        }),
       closeArtifactPanel: () =>
         set({ artifactPanelOpen: false, artifactPanelArtifact: null }),
       setArtifactPanelWidth: width => set({ artifactPanelWidth: width }),
       setArtifactPanelResizing: resizing =>
         set({ artifactPanelResizing: resizing }),
 
+      // Document Preview & Comment-to-Edit Panel (PF01/PF02)
+      documentPreviewOpen: false,
+      documentPreviewTarget: null,
+      documentPreviewDraft: null,
+      documentPreviewFullscreen: false,
+      documentPreviewWidth: 680,
+      documentPreviewResizing: false,
+      openDocumentPreview: (target, draft) =>
+        set({
+          documentPreviewOpen: true,
+          documentPreviewTarget: target,
+          documentPreviewDraft: draft ?? null,
+          artifactPanelOpen: false,
+          artifactPanelArtifact: null,
+        }),
+      updateDocumentPreviewDraft: (fileId, draft) =>
+        set(state =>
+          state.documentPreviewTarget?.fileId === fileId &&
+          state.documentPreviewDraft !== null
+            ? { documentPreviewDraft: draft }
+            : state
+        ),
+      closeDocumentPreview: () =>
+        set({
+          documentPreviewOpen: false,
+          documentPreviewTarget: null,
+          documentPreviewDraft: null,
+          documentPreviewFullscreen: false,
+        }),
+      toggleDocumentPreviewFullscreen: () =>
+        set(state => ({
+          documentPreviewFullscreen: !state.documentPreviewFullscreen,
+        })),
+      setDocumentPreviewFullscreen: fullscreen =>
+        set({ documentPreviewFullscreen: fullscreen }),
+      setDocumentPreviewWidth: width => set({ documentPreviewWidth: width }),
+      setDocumentPreviewResizing: resizing =>
+        set({ documentPreviewResizing: resizing }),
+
       // User preferences
       preferences: {
         theme: createDefaultTheme(),
-        defaultModel: '',
-        defaultProviderType: null,
+        defaultModel: AUTO_CHAT_MODEL,
+        defaultProviderType: 'ollama',
         defaultProviderId: null,
-        visionModel: '',
-        visionProviderType: null,
+        visionModel: AUTO_CHAT_MODEL,
+        visionProviderType: 'ollama',
         visionProviderId: null,
         systemMessage: '',
         generationOptions: {
@@ -354,8 +414,8 @@ export const useAppStore = create<AppState>()(
         },
         titleSettings: {
           autoTitle: false,
-          taskModel: '',
-          taskProviderType: null,
+          taskModel: AUTO_CHAT_MODEL,
+          taskProviderType: 'ollama',
           taskProviderId: null,
         },
         showUsername: false, // Default to showing "you" instead of username
@@ -598,11 +658,11 @@ export const useAppStore = create<AppState>()(
           chatWallpaper: null,
           preferences: {
             theme: defaultTheme,
-            defaultModel: '',
-            defaultProviderType: null,
+            defaultModel: AUTO_CHAT_MODEL,
+            defaultProviderType: 'ollama',
             defaultProviderId: null,
-            visionModel: '',
-            visionProviderType: null,
+            visionModel: AUTO_CHAT_MODEL,
+            visionProviderType: 'ollama',
             visionProviderId: null,
             systemMessage: '',
             generationOptions: {
@@ -620,8 +680,8 @@ export const useAppStore = create<AppState>()(
             },
             titleSettings: {
               autoTitle: false,
-              taskModel: '',
-              taskProviderType: null,
+              taskModel: AUTO_CHAT_MODEL,
+              taskProviderType: 'ollama',
               taskProviderId: null,
             },
             showUsername: false,
@@ -650,6 +710,7 @@ export const useAppStore = create<AppState>()(
           sidebarOpen: state.sidebarOpen,
           sidebarCompact: state.sidebarCompact,
           artifactPanelWidth: state.artifactPanelWidth,
+          documentPreviewWidth: state.documentPreviewWidth,
           pinnedAdminShortcuts: state.pinnedAdminShortcuts,
           preferences: preferencesWithoutBackground,
           hasSeenSettingsNotification: state.hasSeenSettingsNotification,

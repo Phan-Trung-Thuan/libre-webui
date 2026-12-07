@@ -29,6 +29,10 @@ test('DEFAULT_MODEL seeds accounts until they choose a model of their own', asyn
     assert.equal(owner?.status, 'authenticated');
     const seeded = await preferencesService.getPreferences(owner.user.id);
     assert.equal(seeded.defaultModel, 'llama3.2');
+    assert.equal(seeded.visionModel, 'libre:auto');
+    assert.equal(seeded.visionProviderType, 'ollama');
+    assert.equal(seeded.titleSettings?.taskModel, 'libre:auto');
+    assert.equal(seeded.titleSettings?.taskProviderType, 'ollama');
 
     // The user's own pick wins and survives a change of the operator model.
     await preferencesService.updatePreferences(
@@ -51,14 +55,16 @@ test('DEFAULT_MODEL seeds accounts until they choose a model of their own', asyn
       'gemma3'
     );
 
-    // Without the variable the slot is empty, exactly as before.
+    // Without the operator override, the unset selection uses Auto.
     delete process.env.DEFAULT_MODEL;
     assert.equal(instanceDefaultModel(), '');
     assert.equal(
       (await preferencesService.getPreferences(owner.user.id)).defaultModel,
-      ''
+      'libre:auto'
     );
   } finally {
+    const { closeDatabase } = await importBuilt('db.js');
+    closeDatabase();
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });

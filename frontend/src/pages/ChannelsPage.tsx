@@ -61,6 +61,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useChatStore } from '@/store/chatStore';
 import { cn } from '@/utils';
 import { createLogger } from '@/utils/logger';
+import { AUTO_CHAT_MODEL } from '@/utils/chatModelSelection';
 import type { ChannelMember, ChannelMessage, ChannelSummary } from '@/types';
 
 const logger = createLogger('pages:channels');
@@ -98,7 +99,8 @@ const ChannelsPage: React.FC = () => {
   const [threadRootId, setThreadRootId] = useState<string | null>(null);
   const [threadMessages, setThreadMessages] = useState<ChannelMessage[]>([]);
   const [draft, setDraft] = useState('');
-  const [mentionModel, setMentionModel] = useState('');
+  const [mentionModel, setMentionModel] = useState(AUTO_CHAT_MODEL);
+  const [askModel, setAskModel] = useState(false);
   const [sending, setSending] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<{
     id: string;
@@ -306,12 +308,12 @@ const ChannelsPage: React.FC = () => {
         content,
         ...(parentId ? { parentId } : {}),
         ...(pendingAttachment ? { attachmentIds: [pendingAttachment.id] } : {}),
-        ...(mentionModel ? { mentionModel } : {}),
+        ...(askModel ? { mentionModel } : {}),
       });
       if (response.success) {
         setDraft('');
         setPendingAttachment(null);
-        setMentionModel('');
+        setAskModel(false);
         loadTimeline(selectedId);
         if (parentId) {
           const thread = await channelsApi.thread(parentId);
@@ -647,23 +649,35 @@ const ChannelsPage: React.FC = () => {
                       <Paperclip className='h-4 w-4' />
                     </button>
                     <div className='flex items-center gap-1'>
-                      <Bot
+                      <button
+                        type='button'
+                        aria-label={t('channels.askModel')}
+                        aria-pressed={askModel}
+                        title={t('channels.askModel')}
+                        onClick={() => setAskModel(value => !value)}
                         className={cn(
-                          'h-4 w-4',
-                          mentionModel
-                            ? 'text-primary-500'
-                            : 'text-gray-400 dark:text-dark-500'
+                          'rounded-md p-2 hover:bg-interactive-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary-500',
+                          askModel
+                            ? 'bg-interactive-hover text-primary-500'
+                            : 'text-ink-muted'
                         )}
-                      />
+                      >
+                        <Bot className='h-4 w-4' aria-hidden='true' />
+                      </button>
                       <select
                         value={mentionModel}
-                        onChange={event => setMentionModel(event.target.value)}
+                        onChange={event => {
+                          setMentionModel(event.target.value);
+                          setAskModel(true);
+                        }}
                         className='max-w-[130px] rounded-md border border-black/8 bg-transparent px-1 py-1 text-[11px] text-gray-600 focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 dark:border-white/10 dark:bg-dark-100 dark:text-dark-700'
                         title={t('channels.askModel')}
                         aria-label={t('channels.askModel')}
                         data-testid='channel-mention-model'
                       >
-                        <option value=''>{t('channels.noModel')}</option>
+                        <option value={AUTO_CHAT_MODEL}>
+                          {t('autoRouting.model')}
+                        </option>
                         {models.map(model => (
                           <option key={model.name} value={model.name}>
                             {model.name}

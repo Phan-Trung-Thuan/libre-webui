@@ -180,9 +180,8 @@ delete process.env.CHAT_PROVIDER_NO_KEY_TEST_KEY;
 
 const dbModule = await import(pathToFileURL(path.join(distRoot, 'db.js')).href);
 const coordinationModule = await import(
-  pathToFileURL(
-    path.join(distRoot, 'platform', 'coordination', 'service.js')
-  ).href
+  pathToFileURL(path.join(distRoot, 'platform', 'coordination', 'service.js'))
+    .href
 );
 await coordinationModule.initializeCoordinator();
 const storageService = (
@@ -302,6 +301,408 @@ after(async () => {
   }
 });
 
+test('knowledge research adds new model identities without rebuilding saved profiles', async () => {
+  const { pendingKnowledgeModels } = await import(
+    pathToFileURL(
+      path.join(distRoot, 'services', 'modelKnowledgeResearchService.js')
+    ).href
+  );
+  const catalog = [
+    {
+      key: 'qwen3:base',
+      model: 'qwen3:base',
+      provider: 'Ollama',
+      fingerprint: 'base-sha',
+    },
+    {
+      key: 'qwen3:legal',
+      model: 'qwen3:legal',
+      provider: 'Ollama',
+      fingerprint: 'legal-sha',
+    },
+    {
+      key: 'new-provider/model',
+      model: 'model',
+      provider: 'New',
+      fingerprint: 'model',
+    },
+  ];
+  const saved = {
+    'qwen3:base': {
+      fingerprint: 'base-sha',
+      sources: [],
+      strengths: [],
+      weaknesses: [],
+    },
+  };
+  const curated = { 'qwen3:legal': { strengths: ['hợp đồng lao động'] } };
+  assert.deepEqual(pendingKnowledgeModels(catalog, [], curated, saved), [
+    catalog[2],
+  ]);
+  saved['new-provider/model'] = {
+    fingerprint: 'model',
+    sources: [],
+    strengths: [],
+    weaknesses: [],
+  };
+  assert.deepEqual(pendingKnowledgeModels(catalog, [], curated, saved), []);
+  catalog[0].fingerprint = 'updated-sha';
+  assert.deepEqual(pendingKnowledgeModels(catalog, [], curated, saved), [
+    catalog[0],
+  ]);
+});
+
+test('automatic catalog hiding requires exact official evidence and an eligible replacement', async () => {
+  const { assessAutomaticModelHide, codexCreditRates, isNewerInSameModelLine } =
+    await import(
+      pathToFileURL(
+        path.join(distRoot, 'services', 'modelKnowledgeResearchService.js')
+      ).href
+    );
+  const price = 'Codex credits per request: GPT-5.6 Luna 2.4, GPT-6 Luna 1.2.';
+  const benchmark =
+    'Same reasoning effort and coding benchmark: GPT-5.6 Luna 51.4, GPT-6 Luna 62.7.';
+  const evidence = [
+    {
+      url: 'https://help.openai.com/credits',
+      title: 'Credits',
+      content: price,
+    },
+    {
+      url: 'https://openai.com/benchmark',
+      title: 'Benchmark',
+      content: benchmark,
+    },
+  ];
+  const result = {
+    status: 'superseded',
+    replacement: 'gpt-6-luna',
+    sameTier: true,
+    noCapabilityLoss: true,
+    price: { number: 1, quote: price },
+    improvement: { number: 2, quote: benchmark },
+    costs: ['2.4', '1.2'],
+    scores: ['51.4', '62.7'],
+  };
+  const compare = (
+    assessment,
+    listings = ['gpt-6-luna'],
+    snippets = evidence,
+    channel = 'cli_subscription'
+  ) =>
+    assessAutomaticModelHide(
+      'gpt-5.6-luna',
+      'openai.com',
+      channel,
+      listings,
+      snippets,
+      assessment
+    );
+  assert.deepEqual(compare(result), {
+    replacement: 'gpt-6-luna',
+    sources: evidence.map(item => item.url),
+  });
+  const { htmlToText } = await import(
+    pathToFileURL(path.join(distRoot, 'utils', 'webpageFetcher.js')).href
+  );
+  const { text } = htmlToText(
+    '<table><tr><td>GPT-5.6 Luna</td><td>5 credits</td><td>0.5 credits</td><td>30 credits</td></tr><tr><td>GPT-6 Luna</td><td>2.5 credits</td><td>0.25 credits</td><td>12.5 credits</td></tr></table>'
+  );
+  const rates = Object.fromEntries(
+    ['gpt-5.6-luna', 'gpt-6-luna'].map(id => [id, codexCreditRates(text, id)])
+  );
+  assert.deepEqual(rates, {
+    'gpt-5.6-luna': [5, 0.5, 30],
+    'gpt-6-luna': [2.5, 0.25, 12.5],
+  });
+  const quote =
+    'On the same benchmark, GPT-6 Luna improves over GPT-5.6 Luna by 5.4 percentage points.';
+  const assessWithRates = values =>
+    assessAutomaticModelHide(
+      'gpt-5.6-luna',
+      'openai.com',
+      'cli_subscription',
+      ['gpt-6-luna'],
+      [{ ...evidence[1], content: quote }],
+      {
+        ...result,
+        improvement: { number: 1, quote },
+        scores: undefined,
+        benchmarkGain: '5.4',
+      },
+      values
+    );
+  assert.equal(isNewerInSameModelLine('qwen3:8b', 'qwen3.8:8b'), true);
+  assert.equal(isNewerInSameModelLine('qwen3:8b', 'qwen4:4b'), false);
+  assert.equal(isNewerInSameModelLine('gpt-5.6-luna', 'gpt-6-luna'), true);
+  assert.equal(assessWithRates(rates)?.replacement, 'gpt-6-luna');
+  assert.equal(
+    assessWithRates({ ...rates, 'gpt-6-luna': [2.5, 0.25, 35] }),
+    undefined
+  );
+  assert.equal(compare(result, []), undefined);
+  assert.equal(compare({ ...result, costs: ['2.4', '0.1'] }), undefined);
+  assert.equal(compare({ ...result, sameTier: false }), undefined);
+  assert.equal(compare(result, undefined, undefined, 'api_usage'), undefined);
+  assert.equal(
+    compare(result, undefined, [
+      { ...evidence[0], url: 'https://community.openai.com/credits' },
+      evidence[1],
+    ]),
+    undefined
+  );
+  for (const [quote, accepted] of [
+    ['GPT-5.6 Luna is no longer supported in Codex.', true],
+    ['GPT-5.6 Luna will shut down in Codex next month.', false],
+    ['GPT-5.6 Luna is no longer supported in the API.', false],
+    ['GPT-5.6 Sol is no longer supported in Codex.', false],
+  ]) {
+    assert.equal(
+      Boolean(
+        compare(
+          { status: 'retired', lifecycle: { number: 1, quote } },
+          [],
+          [{ ...evidence[0], content: quote }]
+        )
+      ),
+      accepted
+    );
+  }
+});
+
+test('automatic hiding is opt-in and an administrator can restore a model', async t => {
+  const {
+    getHiddenModels,
+    saveAutomaticModelHides,
+    setAutomaticModelHideEnabled,
+    setHiddenModels,
+  } = await import(
+    pathToFileURL(path.join(distRoot, 'services', 'modelVisibilityService.js'))
+      .href
+  );
+  const previous = await getHiddenModels(false);
+  t.after(async () => {
+    await setAutomaticModelHideEnabled(false);
+    await saveAutomaticModelHides({});
+    await setHiddenModels(previous);
+  });
+  const key = 'codex-oauth/catalog-auto-hide-fixture';
+  await saveAutomaticModelHides({
+    [key]: {
+      replacement: 'gpt-6-luna',
+      sources: ['https://openai.com/benchmark'],
+    },
+  });
+  assert.ok(!(await getHiddenModels()).includes(key));
+  await setAutomaticModelHideEnabled(true);
+  assert.ok((await getHiddenModels()).includes(key));
+  await setHiddenModels(previous);
+  assert.ok((await getHiddenModels()).includes(key));
+  await setHiddenModels(previous, [key]);
+  assert.ok(!(await getHiddenModels()).includes(key));
+  await setHiddenModels([...previous, key]);
+  assert.ok((await getHiddenModels()).includes(key));
+});
+
+test('Auto prefers a curated legal fine-tune only for matching queries', async t => {
+  const { resolveAutoChatTarget } = await import(
+    pathToFileURL(path.join(distRoot, 'services', 'autoRoutingService.js')).href
+  );
+  const { getModelMetadata, setModelMetadata } = await import(
+    pathToFileURL(path.join(distRoot, 'services', 'modelVisibilityService.js'))
+      .href
+  );
+  const previous = await getModelMetadata();
+  t.after(() => setModelMetadata(previous));
+  await setModelMetadata({
+    ...previous,
+    'qwen3:legal': {
+      strengths: ['pháp luật', 'hợp đồng lao động'],
+      weaknesses: ['JavaScript'],
+    },
+  });
+  t.mock.method(ollamaService, 'getModels', async () => [
+    { name: 'qwen3:base', digest: 'base-weights' },
+    { name: 'qwen3:legal', digest: 'legal-weights' },
+  ]);
+  t.mock.method(ollamaService, 'getModelDefaults', async () => ({
+    capabilities: ['completion', 'thinking'],
+    options: { num_ctx: 8000 },
+  }));
+  assert.equal(
+    (
+      await resolveAutoChatTarget(
+        userId,
+        {},
+        {
+          localOnly: true,
+          query: 'Tôi có câu hỏi về hợp đồng lao động.',
+        }
+      )
+    ).model,
+    'qwen3:legal'
+  );
+  assert.equal(
+    (
+      await resolveAutoChatTarget(
+        userId,
+        {},
+        {
+          localOnly: true,
+          query: 'How does JavaScript work?',
+        }
+      )
+    ).model,
+    'qwen3:base'
+  );
+  await assert.rejects(
+    resolveAutoChatTarget(
+      userId,
+      {},
+      {
+        localOnly: true,
+        query: 'Phân tích ảnh hợp đồng lao động.',
+        vision: true,
+      }
+    ),
+    { statusCode: 429 }
+  );
+});
+
+test('Work Auto resolves both engines to a local model with tools', async t => {
+  const { default: workProvider } = await import(
+    pathToFileURL(
+      path.join(distRoot, 'services', 'workModelProviderService.js')
+    ).href
+  );
+  t.mock.method(ollamaService, 'getModels', async () => [
+    { name: 'aaa-cloud:cloud' },
+    { name: 'chat-no-tools' },
+    { name: 'work-tools' },
+  ]);
+  const defaults = t.mock.method(
+    ollamaService,
+    'getModelDefaults',
+    async model => ({
+      capabilities:
+        model === 'chat-no-tools' ? ['completion'] : ['completion', 'tools'],
+      options: {},
+    })
+  );
+  const provider = { providerType: 'ollama' };
+  assert.equal(
+    await workProvider.resolveAutoModel('libre:auto', provider, userId),
+    'work-tools'
+  );
+  assert.equal(
+    await workProvider.resolveAutoModel('strands:libre:auto', provider, userId),
+    'strands:work-tools'
+  );
+  assert.ok(
+    defaults.mock.calls.every(call => call.arguments[0] !== 'aaa-cloud:cloud')
+  );
+});
+
+test('Auto selects an eligible deployment and preserves privacy and provider account affinity', async t => {
+  const { AUTO_CHAT_MODEL } = await import(
+    pathToFileURL(path.join(distRoot, 'services', 'autoRoutingService.js')).href
+  );
+  const { providerAccountService } = await import(
+    pathToFileURL(path.join(distRoot, 'services', 'providerAccountService.js'))
+      .href
+  );
+  const timestamp = Date.now();
+  const pool = {
+    id: 'primary',
+    status: 'available',
+    concurrencyLimit: 1,
+    concurrencyActive: 0,
+    windows: [
+      { remaining: 4, source: 'measured', updatedAt: timestamp, resetAt: null },
+      { remaining: 0, source: 'measured', updatedAt: timestamp, resetAt: null },
+    ],
+  };
+  const remote = {
+    pluginId: pluginAId,
+    pluginType: 'completion',
+    accounts: [
+      {
+        account: {
+          id: 'account-a',
+          isDefault: true,
+          status: 'active',
+          hasSecret: true,
+          tokenExpiresAt: null,
+          billingKind: 'cli_subscription',
+          authType: 'oauth',
+        },
+        deployments: [
+          {
+            enabled: true,
+            modelId: sharedModel,
+            capabilities: ['vision'],
+            contextLength: 8000,
+            reasoningProfiles: [],
+            quotaPoolId: 'primary',
+          },
+        ],
+        quotaPools: [pool],
+      },
+    ],
+  };
+  t.mock.method(providerAccountService, 'getHierarchicalCatalog', async () => [
+    remote,
+  ]);
+  t.mock.method(pluginService, 'getAllPlugins', async () => [
+    { id: pluginAId, active: true, model_map: [sharedModel] },
+  ]);
+  t.mock.method(pluginService, 'getActivePluginForModel', async () => ({
+    id: pluginAId,
+  }));
+  t.mock.method(pluginService, 'getPluginVariables', async () => ({}));
+  t.mock.method(ollamaService, 'getModels', async () => [
+    { name: 'local-text' },
+  ]);
+  t.mock.method(ollamaService, 'getModelDefaults', async () => ({
+    capabilities: ['completion'],
+    options: { num_ctx: 8000 },
+  }));
+  const resolve = requirements =>
+    chatGenerationService.prepareGenerationTarget(
+      AUTO_CHAT_MODEL,
+      userId,
+      {},
+      undefined,
+      undefined,
+      { autoRequirements: requirements }
+    );
+  assert.equal((await resolve({})).actualModelName, 'local-text');
+  await assert.rejects(resolve({ vision: true }), { statusCode: 429 });
+  pool.windows[1].remaining = 5;
+  pool.windows[1].updatedAt = timestamp - 60 * 60_000;
+  await assert.rejects(resolve({ vision: true }), { statusCode: 429 });
+  assert.equal(
+    (await resolve({ vision: true, catalogResearch: true })).actualModelName,
+    sharedModel
+  );
+  pool.windows[1].updatedAt = timestamp;
+  await assert.rejects(resolve({ vision: true, localOnly: true }), {
+    statusCode: 429,
+  });
+  const selected = await resolve({ vision: true });
+  assert.equal(selected.actualModelName, sharedModel);
+  assert.equal(selected.mergedOptions.accountId, 'account-a');
+  assert.deepEqual(selected.autoAffinity, {
+    model: sharedModel,
+    providerId: pluginAId,
+    accountId: 'account-a',
+  });
+  pool.concurrencyActive = 1;
+  await assert.rejects(resolve({ affinity: selected.autoAffinity }), {
+    statusCode: 429,
+  });
+});
+
 test('Chat session provider columns migrate additively and round-trip nullable selections', async () => {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const columnNames = columns.map(column => column.name);
@@ -328,7 +729,10 @@ test('Chat session provider columns migrate additively and round-trip nullable s
       .get(legacySession.id),
     { provider_type: null, provider_id: null }
   );
-  const loadedLegacy = await storageService.getSession(legacySession.id, userId);
+  const loadedLegacy = await storageService.getSession(
+    legacySession.id,
+    userId
+  );
   assert.equal(loadedLegacy.providerType, undefined);
   assert.equal(loadedLegacy.providerId, undefined);
 
